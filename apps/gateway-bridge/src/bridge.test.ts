@@ -1324,3 +1324,93 @@ test('gateway-bridge interrupt cancels active streaming reply and opens follow-u
     await handle.close();
   }
 });
+
+test('POST /api/notify delivers per-user DM reminders only to target user and blocks group targets', async () => {
+  const tmpDir = createTempAuthDir();
+  const auth = new AuthManager({ dataDir: tmpDir, remoteSshHost: '' });
+  const handle = await startBridgeServer(
+    0,
+    '127.0.0.1',
+    {
+      baseUrl: 'http://127.0.0.1:1/unreachable',
+      fallbackUrl: undefined,
+      apiKey: 'notify-secret',
+      sessionKey: 'agent:main:whatsapp:dm:6281223118683',
+      model: 'test',
+      suaraTtsUrl: undefined,
+      ttsVoice: 'id-ID-GadisNeural',
+      ttsSpeed: 1.2,
+    },
+    { authRequired: true, dataDir: tmpDir, authManager: auth },
+  );
+
+  const ws1 = new WebSocket(`ws://127.0.0.1:${handle.port}/ws`);
+  const ws2 = new WebSocket(`ws://127.0.0.1:${handle.port}/ws`);
+  const recv1: Array<{ type: string; payload: any }> = [];
+  const recv2: Array<{ type: string; payload: any }> = [];
+
+  try {
+    const c1 = auth.generateMagicCode({ phone: '081223118683', createdBy: '6281223118683' });
+    const c2 = auth.generateMagicCode({ phone: '081383300700', createdBy: '6281223118683' });
+    await Promise.all([
+      new Promise<void>((resolve, reject) => {
+        ws1.on('error', reject);
+        ws1.on('open', () => {
+          ws1.send(JSON.stringify({ type: 'auth_redeem', sessionId: 'u1', timestamp: new Date().toISOString(), payload: { code: c1.code } }));
+        });
+        ws1.on('message', (d) => {
+          const m = JSON.parse(d.toString('utf8'));
+          recv1.push(m);
+          if (m.type === 'auth_ok') resolve();
+        });
+      }),
+      new Promise<void>((resolve, reject) => {
+        ws2.on('error', reject);
+        ws2.on('open', () => {
+          ws2.send(JSON.stringify({ type: 'auth_redeem', sessionId: 'u2', timestamp: new Date().toISOString(), payload: { code: c2.code } }));
+        });
+        ws2.on('message', (d) => {
+          const m = JSON.parse(d.toString('utf8'));
+          recv2.push(m);
+          if (m.type === 'auth_ok') resolve();
+        });
+      }),
+    ]);
+
+    const baseUrl = `http://127.0.0.1:${handle.port}`;
+
+    // Group sessionKey must be rejected
+    const grpRes = await fetch(`${baseUrl}/api/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer notify-secret' },
+      body: JSON.stringify({ sessionKey: 'agent:main:whatsapp:group:120363000@g.us', text: 'Test grup' }),
+    });
+    assert.equal(grpRes.status, 400);
+
+    // Per-user DM reminder must deliver only to ws1
+    const notifyDone = new Promise<void>((resolve) => {
+      ws1.on('message', (d) => {
+        const m = JSON.parse(d.toString('utf8'));
+        recv1.push(m);
+        if (m.type === 'tts_chunk' && m.payload?.isFinal) resolve();
+      });
+    });
+
+    const okRes = await fetch(`${baseUrl}/api/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer notify-secret' },
+      body: JSON.stringify({ phone: '081223118683', text: 'Waktunya meeting POSDIGI jam 14:00.' }),
+    });
+    assert.equal(okRes.status, 200);
+    const okJson = (await okRes.json()) as any;
+    assert.equal(okJson.deliveredClients, 1);
+
+    await notifyDone;
+    assert.ok(recv1.some((m) => m.type === 'assistant_text' && m.payload?.text.includes('meeting POSDIGI')));
+    assert.ok(!recv2.some((m) => m.type === 'assistant_text'));
+  } finally {
+    ws1.close();
+    ws2.close();
+    await handle.close();
+  }
+});

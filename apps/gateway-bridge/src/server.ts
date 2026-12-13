@@ -28,7 +28,7 @@ const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 import { buildTimeline, type OlinEmotion } from '@oline/avatar-core';
-import { AuthError, AuthManager, type AuthUser } from './auth.js';
+import { AuthError, AuthManager, normalizeWaPhone, type AuthUser } from './auth.js';
 import {
   detectEmotion,
   extractEmotionAndCleanReply,
@@ -205,6 +205,22 @@ export function startBridgeServer(
       dataDir: options?.dataDir ?? process.env.OLINE_AUTH_DATA_DIR,
       remoteSshHost: options?.remoteSshHost,
     });
+  const clientsByPhone = new Map<string, Set<{ ws: WebSocket; getSessionId: () => string }>>();
+  const registerPhoneClient = (phone: string, entry: { ws: WebSocket; getSessionId: () => string }) => {
+    let set = clientsByPhone.get(phone);
+    if (!set) {
+      set = new Set();
+      clientsByPhone.set(phone, set);
+    }
+    set.add(entry);
+  };
+  const unregisterPhoneClient = (phone: string | undefined, entry: { ws: WebSocket; getSessionId: () => string }) => {
+    if (!phone) return;
+    const set = clientsByPhone.get(phone);
+    if (!set) return;
+    set.delete(entry);
+    if (set.size === 0) clientsByPhone.delete(phone);
+  };
 
   const server = http.createServer((req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
@@ -218,6 +234,75 @@ export function startBridgeServer(
           authRequired,
         }),
       );
+      return;
+    }
+
+    if (urlPath === '/api/notify' && req.method === 'POST') {
+      const jsonHeaders = { 'Content-Type': 'application/json' };
+      if (cfg.apiKey) {
+        const authHeader = String(req.headers.authorization || '');
+        const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+        if (token !== cfg.apiKey) {
+          res.writeHead(401, jsonHeaders);
+          res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+          return;
+        }
+      }
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      req.on('data', (chunk: Buffer) => {
+        totalBytes += chunk.length;
+        if (totalBytes <= 256 * 1024) chunks.push(chunk);
+      });
+      req.on('end', () => {
+        void (async () => {
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as {
+              phone?: string;
+              sessionKey?: string;
+              text?: string;
+              emotion?: OlinEmotion;
+            };
+            const rawSessionKey = String(body.sessionKey || '');
+            if (rawSessionKey.includes(':group:') || rawSessionKey.includes('@g.us')) {
+              res.writeHead(400, jsonHeaders);
+              res.end(JSON.stringify({ ok: false, error: 'Notifikasi grup tidak diizinkan; hanya DM per-user.' }));
+              return;
+            }
+            let rawPhone = String(body.phone || '');
+            if (!rawPhone && rawSessionKey) {
+              const dmMatch = rawSessionKey.match(/:dm:([0-9+]+)$/);
+              if (dmMatch) rawPhone = dmMatch[1];
+            }
+            const targetPhone = normalizeWaPhone(rawPhone);
+            if (!/^628\d{7,13}$/.test(targetPhone)) {
+              res.writeHead(400, jsonHeaders);
+              res.end(JSON.stringify({ ok: false, error: 'Nomor WhatsApp user (phone) tidak valid atau kosong.' }));
+              return;
+            }
+            const rawText = String(body.text || '').trim();
+            if (!rawText) {
+              res.writeHead(400, jsonHeaders);
+              res.end(JSON.stringify({ ok: false, error: 'Teks reminder tidak boleh kosong.' }));
+              return;
+            }
+            const { emotion: parsedEmotion, text: cleanText } = extractEmotionAndCleanReply(rawText);
+            const emotion = body.emotion || parsedEmotion || 'greeting';
+            const targets = Array.from(clientsByPhone.get(targetPhone) ?? []).filter(
+              (c) => c.ws.readyState === WebSocket.OPEN,
+            );
+            for (const target of targets) {
+              void emitAssistantReply(target.ws, target.getSessionId(), cleanText, emotion);
+            }
+            bridgeLog('NOTIFY_USER', targetPhone, `delivered=${targets.length} len=${cleanText.length}`);
+            res.writeHead(200, jsonHeaders);
+            res.end(JSON.stringify({ ok: true, phone: targetPhone, deliveredClients: targets.length }));
+          } catch {
+            res.writeHead(400, jsonHeaders);
+            res.end(JSON.stringify({ ok: false, error: 'Invalid request body' }));
+          }
+        })();
+      });
       return;
     }
 
@@ -310,6 +395,10 @@ export function startBridgeServer(
     let sessionId = `sess-${Math.random().toString(36).slice(2, 10)}`;
     let activeUser: AuthUser | null = null;
     let followUpUntil = 0;
+    const clientEntry = { ws, getSessionId: () => sessionId };
+    ws.on('close', () => {
+      unregisterPhoneClient(activeUser?.phone, clientEntry);
+    });
 
     ws.on('message', async (raw) => {
       let msg: any;
@@ -341,13 +430,16 @@ export function startBridgeServer(
         const authToken = msg.payload?.authToken ? String(msg.payload.authToken) : '';
         const session = authToken ? auth.getSession(authToken) : null;
         if (session) {
+          unregisterPhoneClient(activeUser?.phone, clientEntry);
           activeUser = {
             phone: session.phone,
             ...(session.name ? { name: session.name } : {}),
             role: session.role,
             hermesSessionKey: session.hermesSessionKey,
           };
+          registerPhoneClient(activeUser.phone, clientEntry);
         } else {
+          unregisterPhoneClient(activeUser?.phone, clientEntry);
           activeUser = null;
         }
 
@@ -378,7 +470,9 @@ export function startBridgeServer(
         const deviceId = msg.payload?.deviceId ? String(msg.payload.deviceId) : undefined;
         try {
           const result = await auth.redeemMagicCode(code, deviceId);
+          unregisterPhoneClient(activeUser?.phone, clientEntry);
           activeUser = result.user;
+          registerPhoneClient(activeUser.phone, clientEntry);
           sendJson(ws, 'auth_ok', sessionId, {
             sessionToken: result.sessionToken,
             user: result.user,
