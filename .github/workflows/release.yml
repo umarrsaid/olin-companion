@@ -80,7 +80,6 @@ jobs:
 
   deploy-166:
     needs: [build-server-and-tv, build-desktop]
-    if: ${{ secrets.DEPLOY_SSH_KEY != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
