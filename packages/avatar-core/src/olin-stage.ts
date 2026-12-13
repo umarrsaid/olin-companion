@@ -267,6 +267,12 @@ export class OlinAvatarStage {
       }
     }
 
+    // Never mix robotic Web Speech API mid-response when real Edge TTS audio is active/expected
+    if (params.audioBase64 === '') {
+      this.simStartAt = performance.now();
+      return;
+    }
+
     // Fallback: Web Speech API + timeline lipsync
     this.speakingActive = true;
     this.speakingWithAudio = false;

@@ -164,7 +164,7 @@ export async function synthesizeSpeechBase64(
   }
   if (!cfg.suaraTtsUrl) return {};
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
     const res = await fetch(cfg.suaraTtsUrl, {
       method: 'POST',
@@ -231,7 +231,17 @@ export async function transcribeAudioBase64(
     if (!res.ok) return '';
 
     const data = (await res.json()) as { text?: string };
-    return (data.text || '').trim();
+    const text = (data.text || '').trim();
+    const lower = text.toLowerCase();
+    if (
+      !text ||
+      lower.includes('cek server, status, jadwal, posdigi, bahasa indonesia') ||
+      lower === 'terima kasih kerana menonton.' ||
+      lower === 'terima kasih kerana menonton'
+    ) {
+      return '';
+    }
+    return text;
   } catch {
     return '';
   } finally {
