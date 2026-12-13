@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-electron/
+release/
+*.log
+.env
+.env.*
+!.env.example
+apps/gateway-bridge/data/
+apps/android-tv/.gradle/
+apps/android-tv/build/
+apps/android-tv/app/build/
+.DS_Store

@@ -1,0 +1,25 @@
+appId: id.co.posdigi.olin.desktop
+productName: OLINe Floating Companion
+copyright: Copyright © 2026 PT Pos Finansial Indonesia (POSDIGI)
+electronVersion: 33.4.11
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - public/**/*
+  - package.json
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+    - zip
+win:
+  target:
+    - nsis
+    - portable
+linux:
+  category: Utility
+  target:
+    - AppImage
+    - deb

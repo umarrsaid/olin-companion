@@ -1,0 +1,21 @@
+{
+  "name": "oline-ai-companion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OLINe Floating Companion — AI Assistant 2D/3D Ekspresif untuk Android Smart TV & Desktop (Windows, Linux, macOS)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:core": "npm --workspace=packages/avatar-core run build",
+    "build:tv": "npm --workspace=apps/web-tv run build",
+    "build:bridge": "npm --workspace=apps/gateway-bridge run build",
+    "build:desktop": "npm --workspace=apps/desktop-companion run build",
+    "build": "npm run build:core && npm run build:bridge && npm run build:tv && npm run build:desktop",
+    "test:bridge": "npm --workspace=apps/gateway-bridge test",
+    "dev:bridge": "npm --workspace=apps/gateway-bridge run dev",
+    "dev:tv": "npm --workspace=apps/web-tv run dev",
+    "dev:desktop": "npm --workspace=apps/desktop-companion run dev"
+  }
+}

@@ -1,0 +1,50 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+contextBridge.exposeInMainWorld('olinDesktop', {
+  setUiState: (state: { menuOpen: boolean; bubbleOpen: boolean; notakerOpen?: boolean }) => {
+    ipcRenderer.send('olin:set-ui-state', state);
+  },
+  moveBy: (dx: number, dy: number) => {
+    ipcRenderer.send('olin:move-by', { dx, dy });
+  },
+  startDrag: () => {
+    ipcRenderer.send('olin:drag-start');
+  },
+  endDrag: () => {
+    ipcRenderer.send('olin:drag-end');
+  },
+  resizeBy: (deltaW: number) => {
+    ipcRenderer.send('olin:resize-by', deltaW);
+  },
+  setSizePreset: (width: number) => {
+    ipcRenderer.send('olin:set-size', width);
+  },
+  openContextMenu: () => {
+    ipcRenderer.send('olin:context-menu');
+  },
+  hideWindow: () => {
+    ipcRenderer.send('olin:hide');
+  },
+  onToggleLiveMic: (cb: () => void) => {
+    ipcRenderer.on('olin:toggle-live-mic', () => cb());
+  },
+  onDockSide: (cb: (side: 'left' | 'right') => void) => {
+    ipcRenderer.on('olin:dock-side', (_ev, side) => cb(side));
+  },
+  log: (tag: string, detail: string) => {
+    ipcRenderer.send('olin:log', { tag, detail });
+  },
+  getPlatform: () => process.platform,
+  getVersion: (): Promise<string> => ipcRenderer.invoke('olin:get-version'),
+  checkUpdate: (): Promise<{
+    ok: boolean;
+    currentVersion: string;
+    latestVersion?: string;
+    updateAvailable?: boolean;
+    notes?: string;
+    downloadUrl?: string;
+  }> => ipcRenderer.invoke('olin:check-update'),
+  openExternal: (url: string) => {
+    ipcRenderer.send('olin:open-external', url);
+  },
+});

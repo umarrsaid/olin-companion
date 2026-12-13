@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OLINe Floating Companion</title>
+  </head>
+  <body>
+    <div id="pet-root">
+      <!-- Light-Mode Conversation Bubble (positioned on LEFT half, never covering OLINe!) -->
+      <div id="bubble" class="bubble interactive hidden">
+        <div class="bubble-head">
+          <div class="bubble-brand">
+            <span id="conn-dot" class="conn-dot offline"></span>
+            <strong>OLINe</strong>
+          </div>
+          <div class="bubble-actions">
+            <span id="auth-user-pill" class="user-pill hidden" title=""></span>
+            <button type="button" id="btn-close-bubble" class="icon-btn" title="Tutup" aria-label="Tutup panel">×</button>
+          </div>
+        </div>
+
+        <section id="auth-login-card" class="auth-card hidden" aria-labelledby="auth-login-title">
+          <div class="auth-card-head">
+            <h2 id="auth-login-title" class="auth-title">Login Magic Code</h2>
+            <p class="auth-subtitle">Masukkan kode akses OLINe dari WhatsApp Admin.</p>
+          </div>
+          <form id="auth-login-form" class="auth-form" novalidate>
+            <label for="magic-code-input" class="auth-label">Kode Magic</label>
+            <div class="auth-input-row">
+              <input
+                id="magic-code-input"
+                name="magicCode"
+                type="text"
+                placeholder="OLIN-XXXXXX"
+                autocomplete="one-time-code"
+                autocapitalize="characters"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="done"
+                required
+              />
+              <button type="submit" id="btn-magic-login" class="auth-submit-btn">Masuk</button>
+            </div>
+            <p id="auth-login-error" class="auth-error hidden" role="alert" aria-live="assertive"></p>
+          </form>
+        </section>
+
+        <div id="bubble-scroll" class="bubble-scroll">
+          <div id="bubble-messages" class="bubble-messages">
+            <div class="msg olin">
+              <div class="olin-markdown-content"><p>Halo! Ada yang bisa OLINe bantu hari ini?</p></div>
+            </div>
+          </div>
+          <div id="typing-indicator" class="typing-row hidden" aria-live="polite">
+            <div class="typing-bubble">
+              <span class="typing-label">OLINe sedang memproses</span>
+              <span class="typing-dots">
+                <span></span><span></span><span></span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <form id="bubble-form" class="bubble-form">
+          <input id="chat-input" type="text" placeholder="Tanya OLINe..." autocomplete="off" />
+          <button type="submit" id="btn-send">Kirim</button>
+        </form>
+      </div>
+
+      <!-- Adaptive Notaker Lyric Panel (flips left/right automatically based on dockSide) -->
+      <div id="notaker-panel" class="notaker-panel hidden">
+        <div id="notaker-lyrics" class="notaker-lyrics" aria-live="polite"></div>
+        <div class="notaker-controls interactive">
+          <span class="notaker-rec-badge"><span class="notaker-rec-dot"></span><span id="notaker-timer">00:00</span></span>
+          <button type="button" id="btn-notaker-mom" class="notaker-btn primary" title="Selesai & Buat MOM">⏹ Buat MOM</button>
+          <button type="button" id="btn-notaker-cancel" class="notaker-btn" title="Tutup Notaker">✕</button>
+        </div>
+      </div>
+
+      <!-- AssistiveTouch Floating Pill Menu (shown on clicking OLIN's body) -->
+      <div id="assistive-menu" class="assistive-menu interactive hidden">
+        <button type="button" id="menu-login" class="assistive-btn">
+          <span id="menu-login-icon" class="assistive-icon">🔑</span>
+          <span id="menu-login-label">Login</span>
+        </button>
+        <button type="button" id="menu-chat" class="assistive-btn">
+          <span class="assistive-icon">💬</span>
+          <span>Chat</span>
+        </button>
+        <button type="button" id="menu-mic" class="assistive-btn">
+          <span class="assistive-icon">🎙️</span>
+          <span id="menu-mic-label">Standby Mic</span>
+        </button>
+        <button type="button" id="menu-wake-cal" class="assistive-btn">
+          <span class="assistive-icon">🎯</span>
+          <span id="menu-wake-cal-label">Kalibrasi "Olin"</span>
+        </button>
+        <button type="button" id="menu-notaker" class="assistive-btn">
+          <span class="assistive-icon">📝</span>
+          <span id="menu-notaker-label">Notaker</span>
+        </button>
+        <button type="button" id="menu-update" class="assistive-btn">
+          <span class="assistive-icon">🔄</span>
+          <span id="menu-update-label">Cek Update</span>
+        </button>
+        <button type="button" id="menu-resize" class="assistive-btn">
+          <span class="assistive-icon">⤢</span>
+          <span>Resize</span>
+        </button>
+        <div id="resize-controls" class="resize-controls hidden">
+          <button type="button" id="btn-size-minus" class="size-btn" title="Perkecil">−</button>
+          <button type="button" id="btn-size-plus" class="size-btn" title="Perbesar">+</button>
+        </div>
+        <button type="button" id="menu-move" class="assistive-btn">
+          <span class="assistive-icon">✥</span>
+          <span>Move</span>
+        </button>
+        <div id="move-controls" class="move-controls hidden">
+          <button type="button" id="btn-move-up" class="nav-btn up" title="Atas">↑</button>
+          <button type="button" id="btn-move-left" class="nav-btn left" title="Kiri">←</button>
+          <button type="button" id="btn-move-right" class="nav-btn right" title="Kanan">→</button>
+          <button type="button" id="btn-move-down" class="nav-btn down" title="Bawah">↓</button>
+        </div>
+        <button type="button" id="menu-logout" class="assistive-btn danger hidden">
+          <span class="assistive-icon">🚪</span>
+          <span>Logout</span>
+        </button>
+      </div>
+
+      <!-- Transparent Floating OLIN Stage (anchored on RIGHT half) -->
+      <div id="avatar-stage" title="Klik: Menu · Drag: Geser · Klik kanan: Opsi"></div>
+
+      <!-- Floating thought-cloud indicator near OLINe's head (3 bouncing dots, no text) -->
+      <div id="thinking-pill" class="thinking-cloud hidden" aria-live="polite" aria-label="OLINe sedang berpikir">
+        <svg class="cloud-svg" viewBox="0 0 64 46" fill="none" aria-hidden="true">
+          <path
+            d="M19 36h26c6.1 0 11-4.5 11-10.2 0-5-3.7-9.2-8.7-10C46 9.5 40.4 5 33.5 5c-5.8 0-10.8 3.2-13.2 8-1-.3-2-.4-3.1-.4C11.4 12.6 7 17 7 22.8c0 .9.1 1.7.3 2.5C4.7 26.8 3 29.4 3 32.3 3 34.4 4.7 36 7 36h12Z"
+            fill="#ffffff"
+            stroke="#002d5b"
+            stroke-opacity="0.22"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+          <circle cx="53" cy="39" r="3" fill="#ffffff" stroke="#002d5b" stroke-opacity="0.22" stroke-width="1.5" />
+          <circle cx="59" cy="43" r="1.8" fill="#ffffff" stroke="#002d5b" stroke-opacity="0.22" stroke-width="1.3" />
+        </svg>
+        <span class="thinking-dots"><span></span><span></span><span></span></span>
+      </div>
+
+      <!-- Small animated mic indicator beside OLINe's shoes when Live Mic Standby is active -->
+      <button type="button" id="standby-pill" class="standby-mic-badge interactive hidden" title="Standby Mic Aktif — Klik untuk matikan" aria-label="Standby Mic Aktif">
+        <span class="mic-ring"></span>
+        <svg class="mic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </button>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

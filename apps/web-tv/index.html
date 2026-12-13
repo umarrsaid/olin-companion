@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OLINe Floating Companion — Smart TV</title>
+    <script>
+      if (new URLSearchParams(location.search).get('floating') === '1') {
+        document.documentElement.classList.add('floating-mode');
+      }
+    </script>
+  </head>
+  <body>
+    <div id="tv-shell">
+      <div id="floating-thought" class="floating-thought hidden" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+      <div id="floating-subtitle" class="floating-subtitle hidden" aria-live="polite"></div>
+      <div id="floating-mic-dot" class="floating-mic-dot hidden" title="Standby Mic">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Zm5-3a1 1 0 1 1 2 0 7 7 0 0 1-6 6.92V21h2a1 1 0 1 1 0 2H9a1 1 0 1 1 0-2h2v-3.08A7 7 0 0 1 5 11a1 1 0 1 1 2 0 5 5 0 0 0 10 0Z" />
+        </svg>
+      </div>
+
+      <header class="tv-topbar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <div>
+            <strong>OLINe</strong>
+            <small>POSDIGI Smart TV Companion</small>
+          </div>
+        </div>
+        <div class="status-group">
+          <span id="tv-user-badge" class="badge user-badge hidden"></span>
+          <button type="button" id="tv-logout-btn" class="tv-logout-btn hidden" tabindex="0">Keluar</button>
+          <span id="conn-badge" class="badge offline">OLINe Gateway: Offline</span>
+          <span id="state-badge" class="badge state">IDLE</span>
+        </div>
+      </header>
+
+      <section class="tv-left-panel">
+        <div class="tv-stage-wrap">
+          <div id="tv-lyrics" class="tv-lyrics" aria-live="polite">
+            <div class="lyric-line assistant">Halo! Saya OLINe, Digital Assistant resmi POSDIGI. Ada yang bisa saya bantu hari ini?</div>
+          </div>
+          <div id="avatar-stage"></div>
+        </div>
+
+        <footer class="tv-bottom">
+          <div id="subtitle-box" class="subtitle-box hidden">
+            Halo! Saya OLINe, Digital Assistant resmi POSDIGI. Ada yang bisa saya bantu hari ini?
+          </div>
+          <form id="prompt-form" class="dpad-bar">
+            <button type="button" id="btn-mic" class="btn-mic" tabindex="0">Bicara (OK)</button>
+            <input
+              id="prompt-input"
+              type="text"
+              placeholder="Ketik pertanyaan untuk OLINe..."
+              autocomplete="off"
+              tabindex="0"
+            />
+            <button type="submit" id="btn-send" class="btn-send" tabindex="0">Kirim</button>
+          </form>
+        </footer>
+      </section>
+
+      <aside class="tv-widgets">
+        <div class="clock-card">
+          <div id="clock-time" class="clock-time">--:--</div>
+          <div id="clock-date" class="clock-date">Memuat tanggal...</div>
+        </div>
+        <div class="info-card">
+          <div class="info-title-row">
+            <span id="widget-title" class="info-title">Info Harian POSDIGI</span>
+            <button type="button" id="tv-widget-edit" class="tv-mini-btn" tabindex="0">Atur</button>
+          </div>
+          <p id="daily-tip">Tekan tombol <b>OK / Mic</b> atau ketik perintah untuk berbicara dengan OLINe.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-title">Posisi &amp; Ukuran OLINe (D-Pad)</div>
+          <div class="tv-controls-row">
+            <button type="button" id="tv-size-minus" class="tv-ctrl-btn" tabindex="0">−</button>
+            <button type="button" id="tv-size-plus" class="tv-ctrl-btn" tabindex="0">+</button>
+            <button type="button" id="tv-move-left" class="tv-ctrl-btn" tabindex="0">←</button>
+            <button type="button" id="tv-move-up" class="tv-ctrl-btn" tabindex="0">↑</button>
+            <button type="button" id="tv-move-down" class="tv-ctrl-btn" tabindex="0">↓</button>
+            <button type="button" id="tv-move-right" class="tv-ctrl-btn" tabindex="0">→</button>
+            <button type="button" id="tv-reset-pos" class="tv-ctrl-btn" tabindex="0">Reset</button>
+            <button type="button" id="tv-floating-toggle" class="tv-ctrl-btn hidden" tabindex="0">Floating: ON</button>
+            <button type="button" id="tv-wake-cal" class="tv-ctrl-btn" tabindex="0">Kalibrasi "Olin"</button>
+            <button type="button" id="tv-wake-reset" class="tv-ctrl-btn hidden" tabindex="0">Reset Suara</button>
+          </div>
+        </div>
+      </aside>
+
+      <div id="tv-widget-modal" class="tv-auth-overlay hidden" role="dialog" aria-modal="true">
+        <div class="tv-auth-card">
+          <h2 class="tv-auth-title">Atur Widget Informasi</h2>
+          <p class="tv-auth-desc">Ubah isi widget secara manual atau minta OLINe mengisinya otomatis.</p>
+          <div class="tv-widget-presets">
+            <button type="button" id="tv-widget-ask-oline" class="tv-ctrl-btn" tabindex="0">Minta Ringkasan ke OLINe</button>
+            <button type="button" id="tv-widget-default" class="tv-ctrl-btn" tabindex="0">Reset Default</button>
+          </div>
+          <form id="tv-widget-form" class="tv-auth-form">
+            <input id="tv-widget-title-input" type="text" placeholder="Judul Widget" maxlength="40" tabindex="0" />
+            <input id="tv-widget-body-input" type="text" placeholder="Isi ringkas informasi..." maxlength="220" tabindex="0" />
+            <div class="tv-widget-actions">
+              <button type="submit" class="tv-auth-submit" tabindex="0">Simpan</button>
+              <button type="button" id="tv-widget-cancel" class="tv-ctrl-btn" tabindex="0">Batal</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div
+        id="tv-auth-overlay"
+        class="tv-auth-overlay hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tv-auth-title"
+      >
+        <div class="tv-auth-card">
+          <div class="tv-auth-brand">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <span>OLINe POSDIGI</span>
+          </div>
+          <h1 id="tv-auth-title" class="tv-auth-title">Masukkan Magic Code</h1>
+          <p class="tv-auth-desc">
+            Masukkan kode akses dari WhatsApp Admin untuk menghubungkan Smart TV ke OLINe.
+          </p>
+          <form id="tv-auth-form" class="tv-auth-form" novalidate>
+            <label for="tv-magic-input" class="tv-auth-label">Kode Magic</label>
+            <input
+              id="tv-magic-input"
+              name="magicCode"
+              type="text"
+              placeholder="OLIN-XXXXXX"
+              autocomplete="one-time-code"
+              autocapitalize="characters"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="done"
+              tabindex="0"
+              required
+            />
+            <p id="tv-auth-error" class="tv-auth-error hidden" role="alert" aria-live="assertive"></p>
+            <button type="submit" id="tv-auth-submit" class="tv-auth-submit" tabindex="0">Masuk</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

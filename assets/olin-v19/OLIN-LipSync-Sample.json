@@ -1,0 +1,326 @@
+{
+  "text": "Halo, saya OLIN. Saya siap membantu Anda. Mari kita mulai percakapan.",
+  "source": "eSpeak Indonesian; phoneme event times in seconds; aɪ split approximated",
+  "cues": [
+    {
+      "time": 0,
+      "viseme": "neutral",
+      "phoneme": "sil"
+    },
+    {
+      "time": 0.013,
+      "viseme": "schwa",
+      "phoneme": "h"
+    },
+    {
+      "time": 0.085,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 0.236,
+      "viseme": "dental",
+      "phoneme": "l"
+    },
+    {
+      "time": 0.346,
+      "viseme": "oh",
+      "phoneme": "o"
+    },
+    {
+      "time": 0.475,
+      "viseme": "neutral",
+      "phoneme": ""
+    },
+    {
+      "time": 0.679,
+      "viseme": "neutral",
+      "phoneme": ""
+    },
+    {
+      "time": 0.693,
+      "viseme": "sz",
+      "phoneme": "s"
+    },
+    {
+      "time": 0.777,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 0.893,
+      "viseme": "ih",
+      "phoneme": "j"
+    },
+    {
+      "time": 0.988,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 1.089,
+      "viseme": "oh",
+      "phoneme": "o"
+    },
+    {
+      "time": 1.24,
+      "viseme": "dental",
+      "phoneme": "l"
+    },
+    {
+      "time": 1.327,
+      "viseme": "ih",
+      "phoneme": "i"
+    },
+    {
+      "time": 1.435,
+      "viseme": "dental",
+      "phoneme": "n"
+    },
+    {
+      "time": 1.525,
+      "viseme": "neutral",
+      "phoneme": ""
+    },
+    {
+      "time": 1.934,
+      "viseme": "neutral",
+      "phoneme": ""
+    },
+    {
+      "time": 1.948,
+      "viseme": "sz",
+      "phoneme": "s"
+    },
+    {
+      "time": 2.032,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 2.148,
+      "viseme": "ih",
+      "phoneme": "j"
+    },
+    {
+      "time": 2.241,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 2.341,
+      "viseme": "sz",
+      "phoneme": "s"
+    },
+    {
+      "time": 2.425,
+      "viseme": "ih",
+      "phoneme": "i"
+    },
+    {
+      "time": 2.541,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 2.709,
+      "viseme": "mbp",
+      "phoneme": "p"
+    },
+    {
+      "time": 2.73,
+      "viseme": "mbp",
+      "phoneme": "m"
+    },
+    {
+      "time": 2.791,
+      "viseme": "schwa",
+      "phoneme": "ə"
+    },
+    {
+      "time": 2.829,
+      "viseme": "mbp",
+      "phoneme": "m"
+    },
+    {
+      "time": 2.936,
+      "viseme": "mbp",
+      "phoneme": "b"
+    },
+    {
+      "time": 2.962,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 3.052,
+      "viseme": "dental",
+      "phoneme": "n"
+    },
+    {
+      "time": 3.171,
+      "viseme": "dental",
+      "phoneme": "t"
+    },
+    {
+      "time": 3.196,
+      "viseme": "ou",
+      "phoneme": "u"
+    },
+    {
+      "time": 3.313,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 3.455,
+      "viseme": "dental",
+      "phoneme": "n"
+    },
+    {
+      "time": 3.583,
+      "viseme": "dental",
+      "phoneme": "d"
+    },
+    {
+      "time": 3.607,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 3.783,
+      "viseme": "neutral",
+      "phoneme": ""
+    },
+    {
+      "time": 4.192,
+      "viseme": "mbp",
+      "phoneme": "m"
+    },
+    {
+      "time": 4.288,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 4.369,
+      "viseme": "rr",
+      "phoneme": "r"
+    },
+    {
+      "time": 4.479,
+      "viseme": "ih",
+      "phoneme": "i"
+    },
+    {
+      "time": 4.623,
+      "viseme": "kg",
+      "phoneme": "k"
+    },
+    {
+      "time": 4.687,
+      "viseme": "ih",
+      "phoneme": "i"
+    },
+    {
+      "time": 4.843,
+      "viseme": "dental",
+      "phoneme": "t"
+    },
+    {
+      "time": 4.869,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 5.008,
+      "viseme": "mbp",
+      "phoneme": "m"
+    },
+    {
+      "time": 5.086,
+      "viseme": "ou",
+      "phoneme": "u"
+    },
+    {
+      "time": 5.17,
+      "viseme": "dental",
+      "phoneme": "l"
+    },
+    {
+      "time": 5.24,
+      "viseme": "aa",
+      "phoneme": "aɪ"
+    },
+    {
+      "time": 5.333,
+      "viseme": "ih",
+      "phoneme": "aɪ"
+    },
+    {
+      "time": 5.401,
+      "viseme": "mbp",
+      "phoneme": "p"
+    },
+    {
+      "time": 5.436,
+      "viseme": "schwa",
+      "phoneme": "ə"
+    },
+    {
+      "time": 5.509,
+      "viseme": "rr",
+      "phoneme": "r"
+    },
+    {
+      "time": 5.619,
+      "viseme": "sh",
+      "phoneme": "tʃ"
+    },
+    {
+      "time": 5.687,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 5.827,
+      "viseme": "kg",
+      "phoneme": "k"
+    },
+    {
+      "time": 5.881,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 6.065,
+      "viseme": "mbp",
+      "phoneme": "p"
+    },
+    {
+      "time": 6.1,
+      "viseme": "aa",
+      "phoneme": "a"
+    },
+    {
+      "time": 6.245,
+      "viseme": "dental",
+      "phoneme": "n"
+    },
+    {
+      "time": 6.337,
+      "viseme": "neutral",
+      "phoneme": ""
+    },
+    {
+      "time": 6.746,
+      "viseme": "neutral",
+      "phoneme": ""
+    },
+    {
+      "time": 6.756,
+      "viseme": "neutral",
+      "phoneme": ""
+    }
+  ]
+}

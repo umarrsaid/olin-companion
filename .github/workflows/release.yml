@@ -1,0 +1,150 @@
+name: Build & Release OLINe Companion
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-server-and-tv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:bridge
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - name: Build Android TV APK
+        working-directory: apps/android-tv
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-and-tv
+          path: |
+            packages/avatar-core/dist
+            apps/gateway-bridge/dist
+            apps/web-tv/dist
+            apps/android-tv/app/build/outputs/apk/debug/app-debug.apk
+
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            cmd: npm run dist:mac
+            artifact: mac-dist
+          - os: windows-latest
+            cmd: npm run dist:win
+            artifact: win-dist
+          - os: ubuntu-latest
+            cmd: npm run dist:linux
+            artifact: linux-dist
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build:core
+      - run: ${{ matrix.cmd }}
+        working-directory: apps/desktop-companion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            apps/desktop-companion/release/*.dmg
+            apps/desktop-companion/release/*.zip
+            apps/desktop-companion/release/*.exe
+            apps/desktop-companion/release/*.AppImage
+            apps/desktop-companion/release/*.deb
+            apps/desktop-companion/release/*.yml
+          if-no-files-found: warn
+
+  deploy-166:
+    needs: [build-server-and-tv, build-desktop]
+    if: ${{ secrets.DEPLOY_SSH_KEY != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Prepare release manifest and binaries
+        shell: bash
+        run: |
+          mkdir -p staging/downloads
+          find artifacts/mac-dist artifacts/win-dist artifacts/linux-dist -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.yml' \) -exec cp {} staging/downloads/ \; || true
+          APK_PATH=$(find artifacts/server-and-tv -name 'app-debug.apk' | head -n 1)
+          if [ -n "$APK_PATH" ]; then
+            cp "$APK_PATH" staging/downloads/oline-companion-tv-latest.apk
+          fi
+
+          export VERSION=$(node -p "require('./apps/desktop-companion/package.json').version")
+          export MAC_DMG=$(ls staging/downloads/*.dmg 2>/dev/null | head -n 1 | xargs -r basename || true)
+          export MAC_ZIP=$(ls staging/downloads/*-mac.zip 2>/dev/null | head -n 1 | xargs -r basename || true)
+          export WIN_EXE=$(ls staging/downloads/*.exe 2>/dev/null | head -n 1 | xargs -r basename || true)
+          export LINUX_APPIMAGE=$(ls staging/downloads/*.AppImage 2>/dev/null | head -n 1 | xargs -r basename || true)
+
+          node -e '
+            const fs = require("fs");
+            const base = "https://olin-ai.asisten.umang.my.id/downloads";
+            const manifest = {
+              version: process.env.VERSION,
+              releaseDate: new Date().toISOString(),
+              notes: "Auto-build dari GitHub Actions (" + process.env.GITHUB_SHA.slice(0, 7) + ")",
+              desktop: {
+                mac: {
+                  url: process.env.MAC_DMG ? base + "/" + encodeURIComponent(process.env.MAC_DMG) : undefined,
+                  zipUrl: process.env.MAC_ZIP ? base + "/" + encodeURIComponent(process.env.MAC_ZIP) : undefined,
+                },
+                win: {
+                  url: process.env.WIN_EXE ? base + "/" + encodeURIComponent(process.env.WIN_EXE) : undefined,
+                },
+                linux: {
+                  url: process.env.LINUX_APPIMAGE ? base + "/" + encodeURIComponent(process.env.LINUX_APPIMAGE) : undefined,
+                },
+              },
+              androidTv: {
+                versionCode: 1,
+                versionName: process.env.VERSION,
+                apkUrl: base + "/oline-companion-tv-latest.apk",
+              },
+            };
+            fs.writeFileSync("staging/version.json", JSON.stringify(manifest, null, 2));
+          '
+
+      - name: Upload releases and restart gateway-bridge on 43.157.235.166
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H 43.157.235.166 >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/id_deploy root@43.157.235.166 "rm -rf /opt/oline-releases/downloads/* && mkdir -p /opt/oline-releases/downloads"
+          scp -i ~/.ssh/id_deploy -r staging/downloads/* root@43.157.235.166:/opt/oline-releases/downloads/
+          scp -i ~/.ssh/id_deploy staging/version.json root@43.157.235.166:/opt/oline-releases/version.json
+
+          tar -czf server-dist.tar.gz -C artifacts/server-and-tv packages apps
+          scp -i ~/.ssh/id_deploy server-dist.tar.gz root@43.157.235.166:/tmp/server-dist.tar.gz
+          ssh -i ~/.ssh/id_deploy root@43.157.235.166 "tar -xzf /tmp/server-dist.tar.gz -C /opt/oline-companion && rm -f /tmp/server-dist.tar.gz && systemctl restart oline-gateway-bridge.service"

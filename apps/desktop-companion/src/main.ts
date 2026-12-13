@@ -1,0 +1,1264 @@
+import './style.css';
+import {
+  OlinAvatarStage,
+  OlinGatewayClient,
+  type AuthUserInfo,
+  type OutboundMessage,
+} from '@oline/avatar-core';
+import { formatOlinMessage } from './chat-format';
+import { MicVAD } from '@ricky0123/vad-web';
+import { OnDeviceWakeWord, encodeFloat32Wav16kBase64 } from './wake-word';
+
+declare global {
+  interface Window {
+    olinDesktop?: {
+      setUiState: (state: { menuOpen: boolean; bubbleOpen: boolean; notakerOpen?: boolean }) => void;
+      moveBy: (dx: number, dy: number) => void;
+      startDrag: () => void;
+      endDrag: () => void;
+      resizeBy: (deltaW: number) => void;
+      setSizePreset: (width: number) => void;
+      openContextMenu: () => void;
+      hideWindow: () => void;
+      onToggleLiveMic: (cb: () => void) => void;
+      onDockSide: (cb: (side: 'left' | 'right') => void) => void;
+      log: (tag: string, detail: string) => void;
+      getPlatform: () => string;
+      getVersion?: () => Promise<string>;
+      checkUpdate?: () => Promise<{
+        ok: boolean;
+        currentVersion: string;
+        latestVersion?: string;
+        updateAvailable?: boolean;
+        notes?: string;
+        downloadUrl?: string;
+      }>;
+      openExternal?: (url: string) => void;
+    };
+  }
+}
+
+const petRoot = document.getElementById('pet-root')!;
+const stageEl = document.getElementById('avatar-stage')!;
+const bubbleEl = document.getElementById('bubble')!;
+const bubbleScroll = document.getElementById('bubble-scroll')!;
+const bubbleMessages = document.getElementById('bubble-messages')!;
+const typingIndicator = document.getElementById('typing-indicator')!;
+const bubbleForm = document.getElementById('bubble-form') as HTMLFormElement;
+const chatInput = document.getElementById('chat-input') as HTMLInputElement;
+const btnSend = document.getElementById('btn-send') as HTMLButtonElement;
+const connDot = document.getElementById('conn-dot')!;
+const authUserPill = document.getElementById('auth-user-pill')!;
+const btnCloseBubble = document.getElementById('btn-close-bubble') as HTMLButtonElement;
+const standbyPill = document.getElementById('standby-pill') as HTMLButtonElement;
+const thinkingPill = document.getElementById('thinking-pill')!;
+
+const authLoginCard = document.getElementById('auth-login-card')!;
+const authLoginForm = document.getElementById('auth-login-form') as HTMLFormElement;
+const magicCodeInput = document.getElementById('magic-code-input') as HTMLInputElement;
+const btnMagicLogin = document.getElementById('btn-magic-login') as HTMLButtonElement;
+const authLoginError = document.getElementById('auth-login-error')!;
+
+const assistiveMenu = document.getElementById('assistive-menu')!;
+const menuLoginBtn = document.getElementById('menu-login') as HTMLButtonElement;
+const menuLogoutBtn = document.getElementById('menu-logout') as HTMLButtonElement;
+const menuChatBtn = document.getElementById('menu-chat') as HTMLButtonElement;
+const menuMicBtn = document.getElementById('menu-mic') as HTMLButtonElement;
+const menuMicLabel = document.getElementById('menu-mic-label')!;
+const menuWakeCalBtn = document.getElementById('menu-wake-cal') as HTMLButtonElement;
+const menuWakeCalLabel = document.getElementById('menu-wake-cal-label')!;
+const menuNotakerBtn = document.getElementById('menu-notaker') as HTMLButtonElement;
+const menuNotakerLabel = document.getElementById('menu-notaker-label')!;
+const menuUpdateBtn = document.getElementById('menu-update') as HTMLButtonElement;
+const menuUpdateLabel = document.getElementById('menu-update-label')!;
+const notakerPanel = document.getElementById('notaker-panel')!;
+const notakerLyrics = document.getElementById('notaker-lyrics')!;
+const notakerTimerEl = document.getElementById('notaker-timer')!;
+const btnNotakerMom = document.getElementById('btn-notaker-mom') as HTMLButtonElement;
+const btnNotakerCancel = document.getElementById('btn-notaker-cancel') as HTMLButtonElement;
+const menuResizeBtn = document.getElementById('menu-resize') as HTMLButtonElement;
+const resizeControls = document.getElementById('resize-controls')!;
+const btnSizeMinus = document.getElementById('btn-size-minus') as HTMLButtonElement;
+const btnSizePlus = document.getElementById('btn-size-plus') as HTMLButtonElement;
+const menuMoveBtn = document.getElementById('menu-move') as HTMLButtonElement;
+const moveControls = document.getElementById('move-controls')!;
+const btnMoveUp = document.getElementById('btn-move-up') as HTMLButtonElement;
+const btnMoveDown = document.getElementById('btn-move-down') as HTMLButtonElement;
+const btnMoveLeft = document.getElementById('btn-move-left') as HTMLButtonElement;
+const btnMoveRight = document.getElementById('btn-move-right') as HTMLButtonElement;
+
+const SESSION_TOKEN_KEY = 'oline_session_token';
+const DEFAULT_BRIDGE_API_BASE = 'https://companion.asisten.umang.my.id';
+const DEFAULT_BRIDGE_WS_URL = 'wss://companion.asisten.umang.my.id/ws';
+const BRIDGE_API_BASE = (
+  localStorage.getItem('oline_bridge_api_base') ||
+  (import.meta as any).env?.VITE_BRIDGE_API_BASE ||
+  DEFAULT_BRIDGE_API_BASE
+).replace(/\/$/, '');
+const BRIDGE_WS_URL =
+  localStorage.getItem('oline_bridge_ws_url') ||
+  (import.meta as any).env?.VITE_BRIDGE_WS_URL ||
+  DEFAULT_BRIDGE_WS_URL;
+
+let menuOpen = false;
+let bubbleOpen = false;
+let notakerOpen = false;
+let resizeOpen = false;
+let moveOpen = false;
+let bubbleAutoTimer = 0;
+let liveMicActive = false;
+let recognition: any = null;
+let micStream: MediaStream | null = null;
+let vadCtx: AudioContext | null = null;
+let vadProcessor: ScriptProcessorNode | null = null;
+let vadGain: GainNode | null = null;
+let silenceTimer = 0;
+let maxUtteranceTimer = 0;
+let followUpTimer = 0;
+
+const STANDBY_IDLE_TITLE = 'Standby Mic Aktif — Ucapkan "Olin" untuk berbicara';
+const STANDBY_FOLLOWUP_TITLE = 'Mode Percakapan Aktif (20d) — Bicara langsung tanpa "Olin"';
+
+let followUpActive = false;
+const onDeviceWakeWord = new OnDeviceWakeWord();
+let lastPendingWakeAudio: Float32Array | null = null;
+let sileroVad: MicVAD | null = null;
+
+function setFollowUpWindow(active: boolean, expiresInMs = 0): void {
+  clearTimeout(followUpTimer);
+  followUpTimer = 0;
+  followUpActive = active;
+  if (active) {
+    standbyPill.classList.add('followup');
+    standbyPill.title = STANDBY_FOLLOWUP_TITLE;
+    standbyPill.setAttribute('aria-label', STANDBY_FOLLOWUP_TITLE);
+    if (expiresInMs > 0) {
+      followUpTimer = window.setTimeout(() => {
+        setFollowUpWindow(false);
+      }, expiresInMs);
+    }
+  } else {
+    standbyPill.classList.remove('followup');
+    standbyPill.title = STANDBY_IDLE_TITLE;
+    standbyPill.setAttribute('aria-label', STANDBY_IDLE_TITLE);
+  }
+}
+
+let sessionToken: string | undefined = localStorage.getItem(SESSION_TOKEN_KEY) || undefined;
+let currentUser: AuthUserInfo | null = null;
+let authLocked = false;
+let isConnected = false;
+let loginPending = false;
+let justRedeemedMagicCode = false;
+let autoMicStarted = false;
+
+function syncUiState(): void {
+  window.olinDesktop?.setUiState({ menuOpen, bubbleOpen, notakerOpen });
+}
+
+let isProcessing = false;
+let companionState: 'idle' | 'listening' | 'thinking' | 'speaking' = 'idle';
+
+function setProcessing(active: boolean): void {
+  isProcessing = active;
+  typingIndicator.classList.toggle('hidden', !active);
+  thinkingPill.classList.toggle('hidden', !active);
+  btnSend.disabled = active;
+  if (active) {
+    bubbleScroll.scrollTop = bubbleScroll.scrollHeight;
+  }
+}
+
+function appendMessage(role: 'user' | 'olin', text: string): void {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  if (role === 'olin') {
+    div.innerHTML = formatOlinMessage(text);
+  } else {
+    div.textContent = text;
+  }
+  bubbleMessages.appendChild(div);
+  while (bubbleMessages.children.length > 10) {
+    bubbleMessages.removeChild(bubbleMessages.firstChild!);
+  }
+  bubbleScroll.scrollTop = bubbleScroll.scrollHeight;
+}
+
+function openMenu(): void {
+  menuOpen = true;
+  assistiveMenu.classList.remove('hidden');
+  syncUiState();
+}
+
+function closeMenu(): void {
+  menuOpen = false;
+  resizeOpen = false;
+  moveOpen = false;
+  assistiveMenu.classList.add('hidden');
+  resizeControls.classList.add('hidden');
+  moveControls.classList.add('hidden');
+  menuResizeBtn.classList.remove('active');
+  menuMoveBtn.classList.remove('active');
+  syncUiState();
+}
+
+function openBubble(focusInput = false, autoHideMs = 0): void {
+  bubbleOpen = true;
+  bubbleEl.classList.remove('hidden');
+  menuChatBtn.classList.add('active');
+  closeMenu();
+  syncUiState();
+  clearTimeout(bubbleAutoTimer);
+  if (focusInput) {
+    setTimeout(() => {
+      if (authLocked) magicCodeInput.focus();
+      else chatInput.focus();
+    }, 40);
+  }
+  if (autoHideMs > 0 && !authLocked) {
+    bubbleAutoTimer = window.setTimeout(() => closeBubble(), autoHideMs);
+  }
+}
+
+function closeBubble(): void {
+  bubbleOpen = false;
+  bubbleEl.classList.add('hidden');
+  menuChatBtn.classList.remove('active');
+  clearTimeout(bubbleAutoTimer);
+  syncUiState();
+}
+
+function companionLog(tag: string, detail: string): void {
+  const ts = new Date().toISOString();
+  console.log(`[${ts}] [${tag}] ${detail}`);
+  window.olinDesktop?.log(tag, detail);
+}
+
+const stage = new OlinAvatarStage({
+  container: stageEl,
+  modelUrl: './models/OLIN-2D-v19.vrm',
+  transparent: true,
+  zoom: 'full',
+  onSpeechEnd: () => {
+    companionState = 'idle';
+    stage.setEmotion('neutral');
+    if (followUpActive) {
+      setFollowUpWindow(true, 20000);
+    }
+    companionLog('SPEECH_END', `followUpActive=${followUpActive}`);
+  },
+});
+
+function setAuthError(message?: string): void {
+  if (message) {
+    authLoginError.textContent = message;
+    authLoginError.classList.remove('hidden');
+    magicCodeInput.setAttribute('aria-invalid', 'true');
+  } else {
+    authLoginError.textContent = '';
+    authLoginError.classList.add('hidden');
+    magicCodeInput.removeAttribute('aria-invalid');
+  }
+}
+
+function showAuthLockedUi(reason?: string): void {
+  authLocked = true;
+  loginPending = false;
+  currentUser = null;
+  setProcessing(false);
+  if (liveMicActive) {
+    stopLiveMic();
+  }
+
+  btnMagicLogin.disabled = false;
+  btnMagicLogin.textContent = 'Masuk';
+  setAuthError(reason);
+
+  authUserPill.classList.add('hidden');
+  authUserPill.textContent = '';
+  menuLoginBtn.classList.remove('hidden');
+  menuLogoutBtn.classList.add('hidden');
+
+  bubbleScroll.classList.add('hidden');
+  bubbleForm.classList.add('hidden');
+  authLoginCard.classList.remove('hidden');
+}
+
+function getNickname(user: AuthUserInfo): string {
+  const cleaned = (user.name || '').replace(/\s*\([^)]*\)/g, '').trim();
+  return cleaned || user.phone;
+}
+
+function showAuthenticatedUi(user: AuthUserInfo): void {
+  authLocked = false;
+  loginPending = false;
+  currentUser = user;
+
+  btnMagicLogin.disabled = false;
+  btnMagicLogin.textContent = 'Masuk';
+  magicCodeInput.value = '';
+  setAuthError();
+
+  authLoginCard.classList.add('hidden');
+  bubbleScroll.classList.remove('hidden');
+  bubbleForm.classList.remove('hidden');
+
+  const nickname = getNickname(user);
+  authUserPill.textContent = nickname;
+  authUserPill.title = nickname;
+  authUserPill.classList.remove('hidden');
+  menuLoginBtn.classList.add('hidden');
+  menuLogoutBtn.classList.remove('hidden');
+}
+
+const gateway = new OlinGatewayClient({
+  url: BRIDGE_WS_URL,
+  platform: 'desktop',
+  deviceId: `desktop-${window.olinDesktop?.getPlatform() || 'web'}`,
+  authToken: sessionToken,
+  onStatusChange: (connected) => {
+    isConnected = connected;
+    connDot.className = `conn-dot ${connected ? 'online' : 'offline'}`;
+    if (!connected && isProcessing) {
+      setProcessing(false);
+    }
+    if (!connected && loginPending) {
+      loginPending = false;
+      btnMagicLogin.disabled = false;
+      btnMagicLogin.textContent = 'Masuk';
+    }
+    if (!connected) {
+      setFollowUpWindow(false);
+    }
+  },
+  onMessage: (msg: OutboundMessage) => {
+    if (msg.type === 'auth_required') {
+      justRedeemedMagicCode = false;
+      showAuthLockedUi(msg.payload.reason);
+      openBubble(true, 0);
+    } else if (msg.type === 'auth_ok') {
+      sessionToken = msg.payload.sessionToken;
+      localStorage.setItem(SESSION_TOKEN_KEY, msg.payload.sessionToken);
+      gateway.setAuthToken(msg.payload.sessionToken);
+      showAuthenticatedUi(msg.payload.user);
+      if (!autoMicStarted && !liveMicActive && window.olinDesktop) {
+        autoMicStarted = true;
+        void toggleLiveMic();
+      }
+      if (justRedeemedMagicCode) {
+        justRedeemedMagicCode = false;
+        const nickname = getNickname(msg.payload.user);
+        stage.setEmotion('greeting');
+        appendMessage(
+          'olin',
+          `Halo **${nickname}**! Magic Code berhasil diverifikasi. Selamat datang di **OLINe** — konteks percakapan Anda kini tersambung dengan WhatsApp.`,
+        );
+        openBubble(true, 0);
+      }
+    } else if (msg.type === 'state') {
+      companionState = msg.payload.state;
+      stage.setState(msg.payload.state);
+      if (msg.payload.state === 'thinking') {
+        setProcessing(true);
+      } else if ((msg.payload.state === 'idle' || msg.payload.state === 'speaking') && isProcessing) {
+        setProcessing(false);
+      }
+    } else if (msg.type === 'expression') {
+      stage.setEmotion(msg.payload.emotion);
+    } else if (msg.type === 'stt_final') {
+      companionLog('STT_FINAL', msg.payload.text);
+      appendMessage('user', msg.payload.text);
+      setProcessing(true);
+      openBubble(false, 0);
+    } else if (msg.type === 'assistant_text') {
+      companionLog('ASSISTANT_TEXT', msg.payload.text.slice(0, 80));
+      setProcessing(false);
+      appendMessage('olin', msg.payload.text);
+      openBubble(false, liveMicActive ? 8000 : 0);
+    } else if (msg.type === 'tts_chunk') {
+      companionLog(
+        'TTS_CHUNK',
+        `bytes=${msg.payload.audioBase64?.length ?? 0} isFinal=${String(msg.payload.isFinal)}`,
+      );
+      void stage.speak({
+        text: msg.payload.text,
+        audioBase64: msg.payload.audioBase64,
+        mimeType: msg.payload.mimeType,
+        cues: msg.payload.cues,
+        durationSec: msg.payload.durationSec,
+        isFinal: msg.payload.isFinal,
+      });
+    } else if (msg.type === 'wake_window') {
+      companionLog(
+        'WAKE_WINDOW',
+        `active=${msg.payload.active} expiresInMs=${msg.payload.expiresInMs}`,
+      );
+      if (msg.payload.active && lastPendingWakeAudio && !onDeviceWakeWord.hasTemplates()) {
+        onDeviceWakeWord.learnFromAudio(lastPendingWakeAudio);
+      }
+      lastPendingWakeAudio = null;
+      setFollowUpWindow(msg.payload.active, msg.payload.expiresInMs);
+    }
+  },
+});
+
+function setLiveMicUi(active: boolean): void {
+  liveMicActive = active;
+  menuMicBtn.classList.toggle('active', active);
+  menuMicLabel.textContent = active ? 'Mic: Live' : 'Standby Mic';
+  standbyPill.classList.toggle('hidden', !active);
+  if (active) {
+    if (!standbyPill.classList.contains('followup')) {
+      standbyPill.title = STANDBY_IDLE_TITLE;
+      standbyPill.setAttribute('aria-label', STANDBY_IDLE_TITLE);
+    }
+  } else {
+    standbyPill.classList.remove('hearing');
+    setFollowUpWindow(false);
+  }
+}
+
+function stopLiveMic(): void {
+  setLiveMicUi(false);
+  clearTimeout(silenceTimer);
+  clearTimeout(maxUtteranceTimer);
+  if (sileroVad) {
+    void sileroVad.destroy().catch(() => {});
+    sileroVad = null;
+  }
+  lastPendingWakeAudio = null;
+  try {
+    vadProcessor?.disconnect();
+    vadGain?.disconnect();
+  } catch {
+    // Ignore
+  }
+  vadProcessor = null;
+  vadGain = null;
+  if (vadCtx) {
+    void vadCtx.close().catch(() => {});
+    vadCtx = null;
+  }
+  try {
+    recognition?.stop();
+  } catch {
+    // Ignore
+  }
+  recognition = null;
+  if (micStream) {
+    micStream.getTracks().forEach((t) => t.stop());
+    micStream = null;
+  }
+}
+
+function downsampleTo16k(input: Float32Array, inputRate: number): Int16Array {
+  const targetRate = 16000;
+  if (inputRate <= targetRate) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out;
+  }
+  const ratio = inputRate / targetRate;
+  const outLen = Math.floor(input.length / ratio);
+  const out = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    for (let j = start; j < end; j++) {
+      sum += input[j];
+    }
+    const avg = sum / Math.max(1, end - start);
+    const s = Math.max(-1, Math.min(1, avg));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+
+function encodeWav16kBase64(chunks: Int16Array[]): string {
+  let totalSamples = 0;
+  for (const c of chunks) totalSamples += c.length;
+  const byteLen = totalSamples * 2;
+  const buf = new ArrayBuffer(44 + byteLen);
+  const view = new DataView(buf);
+  const writeStr = (off: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + byteLen, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, byteLen, true);
+
+  let offset = 44;
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      view.setInt16(offset, c[i], true);
+      offset += 2;
+    }
+  }
+
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const step = 0x4000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+function startElectronVadLoop(stream: MediaStream): void {
+  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+  vadCtx = new AudioCtx();
+  const source = vadCtx.createMediaStreamSource(stream);
+  const processor = vadCtx.createScriptProcessor(2048, 1, 1);
+  const silentGain = vadCtx.createGain();
+  silentGain.gain.value = 0;
+
+  source.connect(processor);
+  processor.connect(silentGain);
+  silentGain.connect(vadCtx.destination);
+  vadProcessor = processor;
+  vadGain = silentGain;
+
+  const PRE_ROLL_MAX_CHUNKS = 14; // ~600ms pre-speech buffer at 48kHz/2048
+  const preRollRing: Int16Array[] = [];
+  let utteranceChunks: Int16Array[] = [];
+  let speakingNow = false;
+  let speechStartAt = 0;
+  let loudFrames = 0;
+
+  const finishUtterance = () => {
+    clearTimeout(silenceTimer);
+    clearTimeout(maxUtteranceTimer);
+    if (!speakingNow) return;
+    speakingNow = false;
+    standbyPill.classList.remove('hearing');
+
+    const durationMs = Date.now() - speechStartAt;
+    const captured = utteranceChunks;
+    utteranceChunks = [];
+    if (!liveMicActive || durationMs < 350 || captured.length === 0) return;
+
+    const base64 = encodeWav16kBase64(captured);
+    if (base64) {
+      gateway.wake('wakeword');
+      gateway.sendAudio(base64, 'audio/wav', true, true);
+    }
+  };
+
+  const beginUtterance = () => {
+    if (!liveMicActive || speakingNow || isProcessing || companionState === 'speaking') return;
+    speakingNow = true;
+    speechStartAt = Date.now();
+    utteranceChunks = [...preRollRing];
+    preRollRing.length = 0;
+    standbyPill.classList.add('hearing');
+    maxUtteranceTimer = window.setTimeout(finishUtterance, 10000);
+  };
+
+  processor.onaudioprocess = (ev) => {
+    if (!liveMicActive || !vadCtx) return;
+    if (isProcessing || companionState === 'speaking') {
+      if (speakingNow) finishUtterance();
+      preRollRing.length = 0;
+      loudFrames = 0;
+      return;
+    }
+
+    const input = ev.inputBuffer.getChannelData(0);
+    let sum = 0;
+    for (let i = 0; i < input.length; i++) {
+      sum += input[i] * input[i];
+    }
+    const rms = Math.sqrt(sum / input.length);
+    const pcm16 = downsampleTo16k(input, vadCtx.sampleRate);
+
+    if (speakingNow) {
+      utteranceChunks.push(pcm16);
+    } else {
+      preRollRing.push(pcm16);
+      if (preRollRing.length > PRE_ROLL_MAX_CHUNKS) {
+        preRollRing.shift();
+      }
+    }
+
+    if (rms > 0.025) {
+      loudFrames++;
+      if (!speakingNow && loudFrames >= 2) {
+        beginUtterance();
+      }
+      if (speakingNow) {
+        clearTimeout(silenceTimer);
+        silenceTimer = window.setTimeout(finishUtterance, 850);
+      }
+    } else {
+      loudFrames = 0;
+    }
+  };
+}
+
+async function startSileroOnDeviceVad(): Promise<boolean> {
+  let bargeInTriggered = false;
+  try {
+    sileroVad = await MicVAD.new({
+      baseAssetPath: './vad/',
+      onnxWASMBasePath: './vad/',
+      model: 'v5',
+      preSpeechPadMs: 450,
+      redemptionMs: 750,
+      minSpeechMs: 160,
+      positiveSpeechThreshold: 0.6,
+      negativeSpeechThreshold: 0.4,
+      getStream: async () =>
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1,
+          },
+        }),
+      onSpeechStart: () => {
+        if (!liveMicActive || isProcessing) return;
+        if (companionState === 'speaking') return;
+        standbyPill.classList.add('hearing');
+      },
+      onSpeechRealStart: () => {
+        if (!liveMicActive || isProcessing) return;
+        if (companionState === 'speaking') {
+          bargeInTriggered = true;
+          stage.stopSpeaking(false);
+          companionState = 'listening';
+          gateway.interrupt();
+          setFollowUpWindow(true, 20000);
+          standbyPill.classList.add('hearing');
+        }
+      },
+      onSpeechEnd: (audio: Float32Array) => {
+        standbyPill.classList.remove('hearing');
+        const wasBargeIn = bargeInTriggered;
+        bargeInTriggered = false;
+        if (!liveMicActive || isProcessing) return;
+        if (companionState === 'speaking' && !wasBargeIn) return;
+        if (audio.length < 4000) return;
+
+        const skipWakeWord = followUpActive || wasBargeIn;
+        if (!skipWakeWord) {
+          const wakeCheck = onDeviceWakeWord.matches(audio);
+          if (!wakeCheck.matched) {
+            companionLog('WAKE_LOCAL_DROP', `score=${wakeCheck.score.toFixed(2)}`);
+            return; // Dropped 100% on-device — zero server/Whisper calls
+          }
+          companionLog(
+            'WAKE_LOCAL_PASS',
+            `bypassed=${wakeCheck.bypassed} score=${wakeCheck.score.toFixed(2)} samples=${audio.length}`,
+          );
+          lastPendingWakeAudio = wakeCheck.bypassed ? audio : null;
+        } else {
+          companionLog('AUDIO_SEND_ACTIVE', `samples=${audio.length} wasBargeIn=${wasBargeIn}`);
+          lastPendingWakeAudio = null;
+        }
+
+        const base64 = encodeFloat32Wav16kBase64(audio);
+        if (base64) {
+          gateway.wake('wakeword');
+          gateway.sendAudio(base64, 'audio/wav', true, !skipWakeWord);
+        }
+      },
+    });
+    sileroVad.start();
+    return true;
+  } catch {
+    sileroVad = null;
+    return false;
+  }
+}
+
+async function toggleLiveMic(): Promise<void> {
+  if (liveMicActive) {
+    stopLiveMic();
+    return;
+  }
+
+  // Electron: prefer on-device Silero VAD v5 + MFCC-DTW wake word, falling back to 16kHz PCM ring buffer.
+  if (window.olinDesktop) {
+    const startedSilero = await startSileroOnDeviceVad();
+    if (startedSilero) {
+      setLiveMicUi(true);
+      closeBubble();
+      return;
+    }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+      setLiveMicUi(true);
+      startElectronVadLoop(micStream);
+      closeBubble();
+    } catch {
+      stopLiveMic();
+      openBubble(true, 0);
+      appendMessage('olin', 'Izin mikrofon belum tersedia. Silakan cek izin mic atau ketik pesan di sini.');
+    }
+    return;
+  }
+
+  const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  if (!SR) {
+    openBubble(true, 0);
+    appendMessage('olin', 'SpeechRecognition belum tersedia di platform ini; silakan ketik di sini.');
+    return;
+  }
+
+  setLiveMicUi(true);
+  let fatalError = false;
+  recognition = new SR();
+  recognition.lang = 'id-ID';
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.onresult = (ev: any) => {
+    const latest = ev.results?.[ev.results.length - 1]?.[0]?.transcript?.trim();
+    if (!latest) return;
+    gateway.wake('wakeword');
+    gateway.sendText(latest);
+  };
+  recognition.onerror = (ev: any) => {
+    if (ev?.error === 'network' || ev?.error === 'service-not-allowed' || ev?.error === 'not-allowed') {
+      fatalError = true;
+      stopLiveMic();
+    }
+  };
+  recognition.onend = () => {
+    if (liveMicActive && !fatalError) {
+      try {
+        recognition.start();
+      } catch {
+        // Ignore
+      }
+    }
+  };
+  recognition.start();
+  closeBubble();
+}
+
+window.olinDesktop?.onToggleLiveMic(() => void toggleLiveMic());
+window.olinDesktop?.onDockSide((side) => {
+  petRoot.classList.toggle('dock-left', side === 'left');
+});
+standbyPill.addEventListener('click', () => void toggleLiveMic());
+btnCloseBubble.addEventListener('click', () => closeBubble());
+
+magicCodeInput.addEventListener('input', () => {
+  const start = magicCodeInput.selectionStart;
+  const end = magicCodeInput.selectionEnd;
+  const upper = magicCodeInput.value.toUpperCase();
+  if (magicCodeInput.value !== upper) {
+    magicCodeInput.value = upper;
+    if (start !== null && end !== null) {
+      magicCodeInput.setSelectionRange(start, end);
+    }
+  }
+  if (!authLoginError.classList.contains('hidden')) {
+    setAuthError();
+  }
+});
+
+authLoginForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (loginPending) return;
+  const code = magicCodeInput.value.trim().toUpperCase();
+  magicCodeInput.value = code;
+  if (!code) {
+    setAuthError('Masukkan Magic Code terlebih dahulu.');
+    magicCodeInput.focus();
+    return;
+  }
+  if (!isConnected) {
+    setAuthError('Gateway belum terhubung. Tunggu sebentar lalu coba lagi.');
+    return;
+  }
+  setAuthError();
+  loginPending = true;
+  justRedeemedMagicCode = true;
+  btnMagicLogin.disabled = true;
+  btnMagicLogin.textContent = 'Masuk...';
+  gateway.redeemMagicCode(code);
+});
+
+menuLogoutBtn.addEventListener('click', async () => {
+  const tokenToRevoke = sessionToken;
+  menuLogoutBtn.disabled = true;
+  try {
+    if (tokenToRevoke) {
+      await fetch(`${BRIDGE_API_BASE}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tokenToRevoke}`,
+        },
+      });
+    }
+  } catch {
+    // Ignore network failure on logout and clear local session anyway.
+  } finally {
+    sessionToken = undefined;
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+    gateway.setAuthToken(undefined);
+    menuLogoutBtn.disabled = false;
+    closeMenu();
+    showAuthLockedUi();
+    openBubble(true, 0);
+  }
+});
+
+// AssistiveTouch Menu Actions
+menuLoginBtn.addEventListener('click', () => {
+  if (!currentUser) {
+    showAuthLockedUi();
+    openBubble(true, 0);
+    setTimeout(() => magicCodeInput.focus(), 50);
+  } else {
+    openBubble(true, 0);
+  }
+});
+
+menuChatBtn.addEventListener('click', () => {
+  if (bubbleOpen) closeBubble();
+  else openBubble(true, 0);
+});
+
+menuMicBtn.addEventListener('click', () => {
+  toggleLiveMic();
+  closeMenu();
+});
+
+let desktopCalibrating = false;
+function refreshWakeCalLabel(): void {
+  const count = onDeviceWakeWord.getTemplateCount();
+  menuWakeCalLabel.textContent = count >= 2 ? `Kalibrasi "Olin" (${count}/3 ✓)` : 'Kalibrasi "Olin"';
+}
+refreshWakeCalLabel();
+
+menuWakeCalBtn.addEventListener('click', async () => {
+  closeMenu();
+  if (desktopCalibrating) return;
+  if (onDeviceWakeWord.hasTemplates()) {
+    onDeviceWakeWord.reset();
+    refreshWakeCalLabel();
+    openBubble(true, 6000);
+    appendMessage('olin', 'Kalibrasi suara **"Olin"** di-reset. Klik lagi menu **Kalibrasi "Olin"** jika ingin merekam ulang.');
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) return;
+  desktopCalibrating = true;
+  openBubble(true, 0);
+  appendMessage('olin', 'Mode kalibrasi aktif — ucapkan **"Olin"** dengan jelas sebanyak **3 kali** (1/3)...');
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
+    const audioCtx = new AudioContext({ sampleRate: 16000 });
+    const src = audioCtx.createMediaStreamSource(stream);
+    const proc = audioCtx.createScriptProcessor(1024, 1, 1);
+    const chunks: Float32Array[] = [];
+    let speaking = false;
+    let silenceFrames = 0;
+
+    const finishCalibration = () => {
+      desktopCalibrating = false;
+      proc.disconnect();
+      src.disconnect();
+      stream.getTracks().forEach((t) => t.stop());
+      void audioCtx.close();
+      refreshWakeCalLabel();
+    };
+
+    const timeout = window.setTimeout(() => {
+      if (desktopCalibrating) {
+        finishCalibration();
+        appendMessage('olin', 'Waktu kalibrasi habis. Silakan ulangi jika sampel belum lengkap.');
+      }
+    }, 25000);
+
+    proc.onaudioprocess = (ev) => {
+      if (!desktopCalibrating) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      let sum = 0;
+      for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+      const rms = Math.sqrt(sum / input.length);
+      if (rms > 0.022) {
+        speaking = true;
+        silenceFrames = 0;
+        chunks.push(new Float32Array(input));
+      } else if (speaking) {
+        chunks.push(new Float32Array(input));
+        silenceFrames++;
+        if (silenceFrames >= 10) {
+          speaking = false;
+          const total = chunks.reduce((a, c) => a + c.length, 0);
+          const merged = new Float32Array(total);
+          let off = 0;
+          for (const c of chunks) {
+            merged.set(c, off);
+            off += c.length;
+          }
+          chunks.length = 0;
+          if (onDeviceWakeWord.learnFromAudio(merged)) {
+            const count = onDeviceWakeWord.getTemplateCount();
+            refreshWakeCalLabel();
+            if (count >= 3) {
+              clearTimeout(timeout);
+              finishCalibration();
+              appendMessage('olin', 'Kalibrasi **"Olin"** selesai (3/3) ✓ Sekarang deteksi suara Anda jauh lebih akurat.');
+            } else {
+              appendMessage('olin', `Sampel ${count}/3 tersimpan! Ucapkan **"Olin"** lagi (${count + 1}/3)...`);
+            }
+          }
+        }
+      }
+    };
+
+    src.connect(proc);
+    proc.connect(audioCtx.destination);
+  } catch {
+    desktopCalibrating = false;
+    appendMessage('olin', 'Gagal mengakses mikrofon untuk kalibrasi.');
+  }
+});
+
+let notakerActive = false;
+let notakerTimerId = 0;
+let notakerStartMs = 0;
+let notakerEntries: Array<{ speaker: string; text: string }> = [];
+let notakerCleanup: (() => void) | null = null;
+
+function appendNotakerLine(speaker: string, text: string): void {
+  const clean = text.trim();
+  if (!clean) return;
+  notakerEntries.push({ speaker, text: clean });
+  const row = document.createElement('div');
+  row.className = 'notaker-line';
+  const badge = document.createElement('span');
+  badge.className = `notaker-speaker ${speaker === 'Peserta' ? 'sys' : ''}`;
+  badge.textContent = `[${speaker}]`;
+  row.appendChild(badge);
+  row.appendChild(document.createTextNode(clean));
+  notakerLyrics.appendChild(row);
+  while (notakerLyrics.children.length > 5) {
+    notakerLyrics.firstElementChild?.remove();
+  }
+}
+
+async function sendNotakerSegment(samples: Float32Array, speaker: 'Saya' | 'Peserta'): Promise<void> {
+  if (samples.length < 4000) return;
+  const base64 = encodeFloat32Wav16kBase64(samples);
+  if (!base64) return;
+  try {
+    const res = await fetch(`${BRIDGE_API_BASE}/api/notaker/transcribe`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+      },
+      body: JSON.stringify({ base64, mimeType: 'audio/wav', speaker }),
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as { ok?: boolean; text?: string };
+    if (data.ok && data.text?.trim()) {
+      appendNotakerLine(speaker, data.text.trim());
+    }
+  } catch {
+    // Ignore transient network errors during live meeting
+  }
+}
+
+function mergeChunks(chunks: Float32Array[]): Float32Array {
+  const total = chunks.reduce((a, c) => a + c.length, 0);
+  const out = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
+function attachPcmCapture(
+  audioCtx: AudioContext,
+  stream: MediaStream,
+  speaker: 'Saya' | 'Peserta',
+): () => void {
+  const src = audioCtx.createMediaStreamSource(stream);
+  const proc = audioCtx.createScriptProcessor(2048, 1, 1);
+  const chunks: Float32Array[] = [];
+  let speaking = false;
+  let silenceFrames = 0;
+
+  proc.onaudioprocess = (ev) => {
+    if (!notakerActive) return;
+    const input = ev.inputBuffer.getChannelData(0);
+    let sum = 0;
+    for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+    const rms = Math.sqrt(sum / input.length);
+    if (rms > 0.018) {
+      speaking = true;
+      silenceFrames = 0;
+      chunks.push(new Float32Array(input));
+      if (chunks.length >= 60) {
+        const merged = mergeChunks(chunks);
+        chunks.length = 0;
+        void sendNotakerSegment(merged, speaker);
+      }
+    } else if (speaking) {
+      chunks.push(new Float32Array(input));
+      silenceFrames++;
+      if (silenceFrames >= 8) {
+        speaking = false;
+        const merged = mergeChunks(chunks);
+        chunks.length = 0;
+        void sendNotakerSegment(merged, speaker);
+      }
+    }
+  };
+
+  src.connect(proc);
+  proc.connect(audioCtx.destination);
+  return () => {
+    proc.disconnect();
+    src.disconnect();
+    stream.getTracks().forEach((t) => t.stop());
+  };
+}
+
+function stopNotaker(generateMom: boolean): void {
+  notakerActive = false;
+  notakerOpen = false;
+  clearInterval(notakerTimerId);
+  notakerPanel.classList.add('hidden');
+  menuNotakerBtn.classList.remove('active');
+  menuNotakerLabel.textContent = 'Notaker';
+  syncUiState();
+  notakerCleanup?.();
+  notakerCleanup = null;
+
+  if (generateMom && notakerEntries.length > 0) {
+    const transcript = notakerEntries.map((e) => `[${e.speaker}] ${e.text}`).join('\n');
+    openBubble(true, 0);
+    appendMessage('user', 'Buatkan notulen (MOM) dari rekaman rapat barusan.');
+    gateway.sendText(
+      `Berikut transkrip mentah rapat POSDIGI (bahasa Indonesia dengan kemungkinan selingan Sunda/Jawa). Perbaiki typo/istilah daerahnya, lalu susun MOM rapi berisi: 1) Ringkasan, 2) Poin Diskusi, 3) Keputusan, 4) Action Items & PIC:\n\n${transcript}`,
+    );
+  }
+}
+
+async function startNotaker(): Promise<void> {
+  if (notakerActive) {
+    stopNotaker(false);
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) return;
+  closeBubble();
+  notakerEntries = [];
+  notakerLyrics.innerHTML = '';
+  notakerActive = true;
+  notakerOpen = true;
+  notakerStartMs = Date.now();
+  notakerTimerEl.textContent = '00:00';
+  notakerPanel.classList.remove('hidden');
+  menuNotakerBtn.classList.add('active');
+  menuNotakerLabel.textContent = 'Stop Notaker';
+  syncUiState();
+  appendNotakerLine('Saya', 'Mode Notaker aktif — mendengarkan rapat...');
+
+  notakerTimerId = window.setInterval(() => {
+    const sec = Math.floor((Date.now() - notakerStartMs) / 1000);
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    notakerTimerEl.textContent = `${mm}:${ss}`;
+  }, 1000);
+
+  const cleanups: Array<() => void> = [];
+  const audioCtx = new AudioContext({ sampleRate: 16000 });
+  cleanups.push(() => void audioCtx.close());
+
+  try {
+    const micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
+    cleanups.push(attachPcmCapture(audioCtx, micStream, 'Saya'));
+  } catch {
+    appendNotakerLine('Saya', 'Mic tidak tersedia.');
+  }
+
+  try {
+    const sysStream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    sysStream.getVideoTracks().forEach((t) => t.stop());
+    if (sysStream.getAudioTracks().length > 0) {
+      cleanups.push(attachPcmCapture(audioCtx, sysStream, 'Peserta'));
+    }
+  } catch {
+    // Optional system audio loopback unavailable; mic capture continues
+  }
+
+  notakerCleanup = () => {
+    for (const fn of cleanups) fn();
+  };
+}
+
+menuNotakerBtn.addEventListener('click', () => {
+  closeMenu();
+  void startNotaker();
+});
+btnNotakerMom.addEventListener('click', () => stopNotaker(true));
+btnNotakerCancel.addEventListener('click', () => stopNotaker(false));
+
+async function runUpdateCheck(manual: boolean): Promise<void> {
+  if (!window.olinDesktop?.checkUpdate) return;
+  const res = await window.olinDesktop.checkUpdate();
+  if (!res.ok) {
+    if (manual) {
+      openBubble(true, 8000);
+      appendMessage('olin', `Gagal mengecek update (versi terpasang: **v${res.currentVersion}**).`);
+    }
+    return;
+  }
+  if (res.updateAvailable && res.latestVersion) {
+    menuUpdateLabel.textContent = `Update v${res.latestVersion}`;
+    openBubble(true, 0);
+    appendMessage(
+      'olin',
+      `Tersedia versi baru **v${res.latestVersion}** (saat ini **v${res.currentVersion}**).${res.notes ? `\n${res.notes}` : ''}\n\nUnduh pembaruan: [${res.downloadUrl}](${res.downloadUrl})`,
+    );
+  } else if (manual) {
+    menuUpdateLabel.textContent = `v${res.currentVersion} ✓`;
+    openBubble(true, 6000);
+    appendMessage('olin', `OLINe Floating Companion sudah versi terbaru (**v${res.currentVersion}**).`);
+  }
+}
+
+menuUpdateBtn.addEventListener('click', () => {
+  closeMenu();
+  void runUpdateCheck(true);
+});
+
+setTimeout(() => {
+  void runUpdateCheck(false);
+}, 5000);
+
+menuResizeBtn.addEventListener('click', () => {
+  resizeOpen = !resizeOpen;
+  if (resizeOpen) {
+    moveOpen = false;
+    menuMoveBtn.classList.remove('active');
+    moveControls.classList.add('hidden');
+  }
+  menuResizeBtn.classList.toggle('active', resizeOpen);
+  resizeControls.classList.toggle('hidden', !resizeOpen);
+});
+
+btnSizeMinus.addEventListener('click', () => {
+  window.olinDesktop?.resizeBy(-44);
+});
+
+btnSizePlus.addEventListener('click', () => {
+  window.olinDesktop?.resizeBy(44);
+});
+
+menuMoveBtn.addEventListener('click', () => {
+  moveOpen = !moveOpen;
+  if (moveOpen) {
+    resizeOpen = false;
+    menuResizeBtn.classList.remove('active');
+    resizeControls.classList.add('hidden');
+  }
+  menuMoveBtn.classList.toggle('active', moveOpen);
+  moveControls.classList.toggle('hidden', !moveOpen);
+});
+
+const MOVE_STEP = 56;
+btnMoveUp.addEventListener('click', () => window.olinDesktop?.moveBy(0, -MOVE_STEP));
+btnMoveDown.addEventListener('click', () => window.olinDesktop?.moveBy(0, MOVE_STEP));
+btnMoveLeft.addEventListener('click', () => window.olinDesktop?.moveBy(-MOVE_STEP, 0));
+btnMoveRight.addEventListener('click', () => window.olinDesktop?.moveBy(MOVE_STEP, 0));
+
+// Native-smooth Main-Process Drag + Click-to-Toggle AssistiveTouch Menu
+let pointerDown = false;
+let downScreenX = 0;
+let downScreenY = 0;
+let dragStarted = false;
+
+stageEl.addEventListener('mousedown', (e) => {
+  if (e.button === 2) {
+    window.olinDesktop?.openContextMenu();
+    return;
+  }
+  if (e.button !== 0) return;
+  pointerDown = true;
+  dragStarted = false;
+  downScreenX = e.screenX;
+  downScreenY = e.screenY;
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!pointerDown || dragStarted) return;
+  if (Math.hypot(e.screenX - downScreenX, e.screenY - downScreenY) > 5) {
+    dragStarted = true;
+    window.olinDesktop?.startDrag();
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  if (!pointerDown) return;
+  pointerDown = false;
+  if (dragStarted) {
+    window.olinDesktop?.endDrag();
+    dragStarted = false;
+  } else {
+    if (menuOpen) closeMenu();
+    else openMenu();
+  }
+});
+
+stageEl.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    window.olinDesktop?.resizeBy(e.deltaY < 0 ? 24 : -24);
+  },
+  { passive: false },
+);
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (menuOpen) closeMenu();
+    else if (bubbleOpen) closeBubble();
+  }
+});
+
+bubbleForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (authLocked) return;
+  const text = chatInput.value.trim();
+  if (!text || isProcessing) return;
+  chatInput.value = '';
+  setProcessing(true);
+  gateway.sendText(text);
+});

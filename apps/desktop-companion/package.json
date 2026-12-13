@@ -1,0 +1,29 @@
+{
+  "name": "@oline/desktop-companion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "build:renderer": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.preload.json && mv dist-electron/preload.js dist-electron/preload.cjs",
+    "build": "npm run build:renderer && npm run build:electron",
+    "dev": "npm run build && electron .",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:linux": "npm run build && electron-builder --linux"
+  },
+  "dependencies": {
+    "@oline/avatar-core": "*",
+    "@ricky0123/vad-web": "^0.0.31",
+    "onnxruntime-web": "^1.31.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "app-builder-bin": "^5.0.0-alpha.10",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}

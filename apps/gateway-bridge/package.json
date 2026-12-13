@@ -1,0 +1,21 @@
+{
+  "name": "@oline/gateway-bridge",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json && node dist/server.js",
+    "start": "node dist/server.js",
+    "test": "tsc -p tsconfig.json && node --test dist/bridge.test.js"
+  },
+  "dependencies": {
+    "@oline/avatar-core": "*",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.7.2"
+  }
+}
