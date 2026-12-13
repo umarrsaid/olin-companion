@@ -1159,10 +1159,6 @@ menuUpdateBtn.addEventListener('click', () => {
   void runUpdateCheck(true);
 });
 
-setTimeout(() => {
-  void runUpdateCheck(false);
-}, 5000);
-
 menuResizeBtn.addEventListener('click', () => {
   resizeOpen = !resizeOpen;
   if (resizeOpen) {
