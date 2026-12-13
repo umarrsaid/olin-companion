@@ -63,7 +63,7 @@ export async function queryHermesGateway(
 
   for (const base of endpoints) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 60000);
     try {
       const res = await fetch(`${base}/chat/completions`, {
         method: 'POST',
