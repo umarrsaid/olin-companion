@@ -158,6 +158,7 @@ function syncUiState(): void {
 
 let isProcessing = false;
 let companionState: 'idle' | 'listening' | 'thinking' | 'speaking' = 'idle';
+let lastSpeechEndAt = 0;
 
 function setProcessing(active: boolean): void {
   isProcessing = active;
@@ -240,6 +241,7 @@ const stage = new OlinAvatarStage({
   transparent: true,
   zoom: 'full',
   onSpeechEnd: () => {
+    lastSpeechEndAt = Date.now();
     companionState = 'idle';
     stage.setEmotion('neutral');
     if (followUpActive) {
@@ -652,7 +654,7 @@ async function startSileroOnDeviceVad(): Promise<boolean> {
         const wasBargeIn = bargeInTriggered;
         bargeInTriggered = false;
         if (!liveMicActive || isProcessing) return;
-        if (companionState === 'speaking' && !wasBargeIn) return;
+        if ((companionState === 'speaking' || Date.now() - lastSpeechEndAt < 1200) && !wasBargeIn) return;
         if (audio.length < 4000) return;
 
         const skipWakeWord = followUpActive || wasBargeIn;

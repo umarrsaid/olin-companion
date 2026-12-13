@@ -233,11 +233,20 @@ export async function transcribeAudioBase64(
     const data = (await res.json()) as { text?: string };
     const text = (data.text || '').trim();
     const lower = text.toLowerCase();
+    const silenceHallucinations = new Set([
+      'terima kasih.',
+      'terima kasih',
+      'terima kasih kerana menonton.',
+      'terima kasih kerana menonton',
+      'selamat tinggal.',
+      'selamat tinggal',
+      'buka semoga.',
+      'buka semoga',
+    ]);
     if (
       !text ||
       lower.includes('cek server, status, jadwal, posdigi, bahasa indonesia') ||
-      lower === 'terima kasih kerana menonton.' ||
-      lower === 'terima kasih kerana menonton'
+      silenceHallucinations.has(lower)
     ) {
       return '';
     }

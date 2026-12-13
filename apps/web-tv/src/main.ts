@@ -115,6 +115,7 @@ let authLocked = false;
 let isConnected = false;
 let loginPending = false;
 let tvCompanionState: 'idle' | 'listening' | 'thinking' | 'speaking' = 'idle';
+let lastSpeechEndAt = 0;
 let followUpActive = false;
 let followUpTimer = 0;
 let floatingSubTimer = 0;
@@ -204,6 +205,7 @@ const stage = new OlinAvatarStage({
     stateBadge.textContent = 'IDLE';
   },
   onSpeechEnd: () => {
+    lastSpeechEndAt = Date.now();
     tvCompanionState = 'idle';
     stateBadge.textContent = 'IDLE';
     if (isFloatingMode) {
@@ -342,7 +344,7 @@ async function startTvStandbyMic(): Promise<void> {
         const wasBargeIn = bargeInTriggered;
         bargeInTriggered = false;
         if (authLocked) return;
-        if (tvCompanionState === 'speaking' && !wasBargeIn) return;
+        if ((tvCompanionState === 'speaking' || Date.now() - lastSpeechEndAt < 1200) && !wasBargeIn) return;
         if (audio.length < 4000) return;
 
         const skipWakeWord = followUpActive || wasBargeIn;
