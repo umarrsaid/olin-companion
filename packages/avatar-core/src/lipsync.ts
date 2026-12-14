@@ -116,8 +116,16 @@ export function normalizeCues(input: unknown): VisemeCue[] {
     .sort((a, b) => a.time - b.time);
 }
 
-export function inferEmotionFromText(text: string): 'happy' | 'thinking' | 'sad' | 'neutral' {
+export function inferEmotionFromText(
+  text: string,
+): 'happy' | 'thinking' | 'sad' | 'surprised' | 'helpful' | 'neutral' {
   const low = text.toLowerCase();
+  if (/(\bwah\b|\bwow\b|\bastaga\b|\bkaget\b|\bserius\b|\bternyata\b|😮|😲|🤯|\?!)/.test(low)) {
+    return 'surprised';
+  }
+  if (/(\bsiap bantu\b|\bsilakan\b|\bberikut\b|\bcaranya\b|\blangkah\b|\bdengan senang hati\b)/.test(low)) {
+    return 'helpful';
+  }
   if (/(\bhalo\b|\bselamat\b|\bsenangs?\b|\bberhasil\b|\bsukses\b|😊|🎉)/.test(low)) return 'happy';
   if (/(\bmaaf\b|\bgagal\b|\bterkendala\b|\berror\b|\bmohon maaf\b)/.test(low)) return 'sad';
   if (/(\bcek\b|\bperiksa\b|\btunggu\b|\banalisis\b)/.test(low)) return 'thinking';

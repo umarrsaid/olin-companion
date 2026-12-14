@@ -1273,6 +1273,14 @@ test('extractEmotionAndCleanReply strips stage-direction cues into avatar emotio
   const blushRes = extractEmotionAndCleanReply('*wajah tersenyum, pipi kemerahan* Halo Kak Umang!');
   assert.equal(blushRes.emotion, 'happy');
   assert.equal(blushRes.text, 'Halo Kak Umang!');
+
+  const surprisedRes = extractEmotionAndCleanReply('(kaget) Wah, ternyata servernya sudah pulih!');
+  assert.equal(surprisedRes.emotion, 'surprised');
+  assert.equal(surprisedRes.text, 'Wah, ternyata servernya sudah pulih!');
+
+  const helpfulRes = extractEmotionAndCleanReply('*mempersilakan* Silakan dicoba langkah berikut ya Kak.');
+  assert.equal(helpfulRes.emotion, 'helpful');
+  assert.equal(helpfulRes.text, 'Silakan dicoba langkah berikut ya Kak.');
 });
 
 test('gateway-bridge interrupt cancels active streaming reply and opens follow-up window', async () => {

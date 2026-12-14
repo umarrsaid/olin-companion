@@ -10,7 +10,9 @@ export type OlinEmotion =
   | 'angry'
   | 'annoyed'
   | 'thinking'
-  | 'greeting';
+  | 'greeting'
+  | 'surprised'
+  | 'helpful';
 
 export type VisemeName =
   | 'neutral'

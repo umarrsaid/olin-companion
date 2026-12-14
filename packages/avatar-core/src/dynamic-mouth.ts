@@ -80,7 +80,11 @@ export function articulation(
   shape[1] *= strength;
   shape[2] *= strength;
   if (name !== 'mbp' && name !== 'neutral') {
-    if (emotion === 'happy') shape[3] += 4;
+    if (emotion === 'happy' || emotion === 'helpful' || emotion === 'greeting') shape[3] += 4;
+    if (emotion === 'surprised') {
+      shape[0] = Math.min(shape[0], 11);
+      shape[2] = Math.max(shape[2], 12);
+    }
     if (emotion === 'sad' || emotion === 'annoyed' || emotion === 'angry') {
       shape[3] -= emotion === 'sad' ? 4 : 2;
     }

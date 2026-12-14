@@ -347,13 +347,15 @@ export function offlineFallbackReply(text: string): string {
 }
 
 const STAGE_CUE_TEXT_PATTERN =
-  /(wajah|pipi|kemerahan|merona|berbinar|malu|senyum|tersenyum|tawa|tertawa|ketawa|ngakak|sedih|murung|pikir|berpikir|mikir|sapa|menyapa|lambai|melambai|angguk|mengangguk|hela|menghela|kedip|mengedip|blush|happy|smile|laugh|giggle|sad|think|thinking|greet|greeting|wave|nod|sigh|cheerful|excited)/i;
+  /(wajah|pipi|kemerahan|merona|berbinar|malu|senyum|tersenyum|tawa|tertawa|ketawa|ngakak|sedih|murung|pikir|berpikir|mikir|sapa|menyapa|lambai|melambai|angguk|mengangguk|hela|menghela|kedip|mengedip|kaget|terkejut|heran|terpana|membantu|persilakan|mempersilakan|blush|happy|smile|laugh|giggle|sad|think|thinking|greet|greeting|wave|nod|sigh|cheerful|excited|surprised|shocked|amazed|helpful|assist)/i;
 
 const STAGE_CUE_TOKEN_PATTERN =
   /\*\*([^*\n]{1,120})\*\*|\*([^*\n]{1,120})\*|_([^_\n]{1,120})_|\[([^\]]{1,120})\](?!\()|\(([^)\n]{1,120})\)/g;
 
 function emotionFromCueText(cue: string): OlinEmotion | null {
   const low = cue.toLowerCase();
+  if (/(kaget|terkejut|heran|terpana|surprised|shocked|amazed)/.test(low)) return 'surprised';
+  if (/(membantu|persilakan|mempersilakan|helpful|assist)/.test(low)) return 'helpful';
   if (/(tawa|tertawa|ketawa|ngakak|laugh|giggle)/.test(low)) return 'laugh';
   if (/(sapa|menyapa|lambai|melambai|greet|greeting|wave)/.test(low)) return 'greeting';
   if (/(sedih|murung|hela|menghela|sad|sigh)/.test(low)) return 'sad';
@@ -407,6 +409,12 @@ export function extractEmotionAndCleanReply(rawReply: string): {
 export function detectEmotion(reply: string): OlinEmotion {
   const low = reply.toLowerCase();
   if (/(haha|hehe|wkwk|lucu|ketawa|tertawa|😂|🤣|😄)/i.test(low)) return 'laugh';
+  if (/(\bwah\b|\bwow\b|\bastaga\b|\bkaget\b|\bserius\b|\bternyata\b|😮|😲|🤯|\?!)/i.test(low)) {
+    return 'surprised';
+  }
+  if (/(\bsiap bantu\b|\bsilakan\b|\bberikut\b|\bcaranya\b|\blangkah\b|\bdengan senang hati\b)/i.test(low)) {
+    return 'helpful';
+  }
   if (/(halo|selamat|senang|berhasil|sukses|siap membantu|tersenyum|😊|😁)/.test(low)) return 'happy';
   if (/(maaf|gagal|terkendala|error|sedih|😢|😔)/.test(low)) return 'sad';
   if (/(cek|periksa|tunggu|analisis|berpikir|🤔)/.test(low)) return 'thinking';

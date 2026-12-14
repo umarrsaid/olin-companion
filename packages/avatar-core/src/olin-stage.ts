@@ -177,8 +177,9 @@ export class OlinAvatarStage {
 
   public setEmotion(nextEmotion: OlinEmotion): void {
     this.emotion = nextEmotion;
-    if (this.state === 'idle' || nextEmotion === 'greeting') {
-      this.playClip(nextEmotion) || this.playClip('idle');
+    if (this.state === 'idle' || nextEmotion === 'greeting' || nextEmotion === 'helpful') {
+      const clipFallback = nextEmotion === 'helpful' ? 'greeting' : 'idle';
+      this.playClip(nextEmotion) || this.playClip(clipFallback) || this.playClip('idle');
     }
   }
 
@@ -350,7 +351,13 @@ export class OlinAvatarStage {
     }
 
     if (this.emotion !== 'neutral' && !useDyn && !this.speakingActive) {
-      active.add(this.emotion);
+      if (this.faces.has(this.emotion)) {
+        active.add(this.emotion);
+      } else if (this.emotion === 'helpful') {
+        active.add('happy');
+      } else if (this.emotion === 'surprised') {
+        active.add('oh');
+      }
     }
     if (['sad', 'angry', 'annoyed', 'thinking'].includes(this.emotion)) {
       active.add(`${this.emotion}_brow_L`);
