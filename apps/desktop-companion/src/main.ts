@@ -1109,6 +1109,8 @@ let notakerStartMs = 0;
 let notakerEntries: Array<{ speaker: string; text: string }> = [];
 let notakerCleanup: (() => void) | null = null;
 let resumeMicAfterNotaker = false;
+let notakerLastSysSpeechAt = 0;
+let notakerLastSysRms = 0;
 
 function appendNotakerLine(speaker: string, text: string): void {
   const clean = text.trim();
@@ -1128,7 +1130,8 @@ function appendNotakerLine(speaker: string, text: string): void {
 }
 
 async function sendNotakerSegment(samples: Float32Array, speaker: 'Saya' | 'Peserta'): Promise<void> {
-  if (samples.length < 4000) return;
+  const minSamples = speaker === 'Saya' ? 6400 : 4000;
+  if (samples.length < minSamples) return;
   const base64 = encodeFloat32Wav16kBase64(samples);
   if (!base64) return;
   try {
@@ -1178,7 +1181,21 @@ function attachPcmCapture(
     let sum = 0;
     for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
     const rms = Math.sqrt(sum / input.length);
-    if (rms > 0.018) {
+
+    if (speaker === 'Peserta' && rms > 0.015) {
+      notakerLastSysSpeechAt = Date.now();
+      notakerLastSysRms = rms;
+    }
+
+    const sysActiveRecently = speaker === 'Saya' && Date.now() - notakerLastSysSpeechAt < 1200;
+    const threshold =
+      speaker === 'Saya'
+        ? sysActiveRecently
+          ? Math.max(0.055, notakerLastSysRms * 0.9)
+          : 0.022
+        : 0.018;
+
+    if (rms > threshold) {
       speaking = true;
       silenceFrames = 0;
       chunks.push(new Float32Array(input));
@@ -1260,6 +1277,8 @@ async function startNotaker(): Promise<void> {
     resumeMicAfterNotaker = false;
   }
   notakerEntries = [];
+  notakerLastSysSpeechAt = 0;
+  notakerLastSysRms = 0;
   notakerLyrics.innerHTML = '';
   notakerPermNotice.classList.add('hidden');
   notakerPermNotice.innerHTML = '';
