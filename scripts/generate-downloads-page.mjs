@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const downloadsDir = process.argv[2] || 'staging/downloads';
+const args = process.argv.slice(2);
+const downloadsDir = args[0] || 'staging/downloads';
+const manifestIdx = args.indexOf('--manifest');
+const manifestPath = manifestIdx >= 0 ? args[manifestIdx + 1] : '';
+
 const version = process.env.VERSION || '0.1.0';
 const base = 'https://olin-ai.asisten.umang.my.id/downloads';
 
@@ -12,15 +16,18 @@ const macDmg = pick(/\.dmg$/i);
 const macZip = pick(/\.zip$/i);
 const winSetup = pick(/Setup.*\.exe$/i);
 const winPortable = pick(/portable.*\.exe$/i);
+const linuxAppImage = pick(/\.AppImage$/i);
 const apk = pick(/\.apk$/i);
 
 const macZipUrl = macZip ? `${base}/${encodeURIComponent(macZip)}` : `${base}/`;
+const macVerMatch = (macDmg || macZip || '').match(/(\d+\.\d+\.\d+)/);
+const macVersion = macVerMatch ? macVerMatch[1] : version;
 
 const installMacSh = `#!/usr/bin/env bash
 set -euo pipefail
 ZIP_URL="${macZipUrl}"
 TMP_ZIP="/tmp/oline-assistant-latest.zip"
-echo "Mengunduh OLINe Assistant v${version} untuk macOS..."
+echo "Mengunduh OLINe Assistant v${macVersion} untuk macOS..."
 curl -fL --progress-bar "$ZIP_URL" -o "$TMP_ZIP"
 pkill -f "OLINe Assistant" >/dev/null 2>&1 || true
 rm -rf "/Applications/OLINe Assistant.app"
@@ -109,4 +116,39 @@ const html = `<!doctype html>
 `;
 
 fs.writeFileSync(path.join(downloadsDir, 'index.html'), html, 'utf8');
+
+if (manifestPath) {
+  let prev = {};
+  try {
+    prev = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch {
+    // Ignore missing/invalid previous manifest
+  }
+  const tvVerMatch = (apk || '').match(/(\d+\.\d+\.\d+)/);
+  const runCode = Number(process.env.VERSION_CODE || prev?.androidTv?.versionCode || 1);
+  const manifest = {
+    version,
+    releaseDate: new Date().toISOString(),
+    notes: process.env.NOTES || prev.notes || `Release v${version}`,
+    desktop: {
+      mac: {
+        ...(macDmg ? { url: `${base}/${encodeURIComponent(macDmg)}` } : {}),
+        ...(macZip ? { zipUrl: `${base}/${encodeURIComponent(macZip)}` } : {}),
+      },
+      win: {
+        ...(winSetup ? { url: `${base}/${encodeURIComponent(winSetup)}` } : {}),
+      },
+      linux: {
+        ...(linuxAppImage ? { url: `${base}/${encodeURIComponent(linuxAppImage)}` } : {}),
+      },
+    },
+    androidTv: {
+      versionCode: runCode,
+      versionName: tvVerMatch ? tvVerMatch[1] : version,
+      ...(apk ? { apkUrl: `${base}/${encodeURIComponent(apk)}` } : {}),
+    },
+  };
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+}
+
 console.log('Generated index.html and install-mac.sh in', downloadsDir);

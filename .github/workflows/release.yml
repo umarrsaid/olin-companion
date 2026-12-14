@@ -48,9 +48,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            cmd: npm run dist:mac
-            artifact: mac-dist
           - os: windows-latest
             cmd: npm run dist:win
             artifact: win-dist
@@ -95,46 +92,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p staging/downloads
-          find artifacts/mac-dist artifacts/win-dist artifacts/linux-dist -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.yml' \) -exec cp {} staging/downloads/ \; || true
+          find artifacts/win-dist artifacts/linux-dist -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.yml' \) -exec cp {} staging/downloads/ \; || true
           export VERSION="0.1.${{ github.run_number }}"
           APK_PATH=$(find artifacts/server-and-tv -name 'app-debug.apk' | head -n 1)
           if [ -n "$APK_PATH" ]; then
             cp "$APK_PATH" "staging/downloads/OLINe-Assistant-TV-${VERSION}.apk"
           fi
-          export MAC_DMG=$(find staging/downloads -maxdepth 1 -name '*.dmg' -exec basename {} \; | head -n 1 || true)
-          export MAC_ZIP=$(find staging/downloads -maxdepth 1 -name '*.zip' -exec basename {} \; | head -n 1 || true)
-          export WIN_EXE=$(find staging/downloads -maxdepth 1 -name '*Setup*.exe' -exec basename {} \; | head -n 1 || true)
-          export LINUX_APPIMAGE=$(find staging/downloads -maxdepth 1 -name '*.AppImage' -exec basename {} \; | head -n 1 || true)
-          export TV_APK=$(find staging/downloads -maxdepth 1 -name '*.apk' -exec basename {} \; | head -n 1 || true)
-
-          node -e '
-            const fs = require("fs");
-            const base = "https://olin-ai.asisten.umang.my.id/downloads";
-            const manifest = {
-              version: process.env.VERSION,
-              releaseDate: new Date().toISOString(),
-              notes: "Auto-build dari GitHub Actions (" + process.env.GITHUB_SHA.slice(0, 7) + ")",
-              desktop: {
-                mac: {
-                  url: process.env.MAC_DMG ? base + "/" + encodeURIComponent(process.env.MAC_DMG) : undefined,
-                  zipUrl: process.env.MAC_ZIP ? base + "/" + encodeURIComponent(process.env.MAC_ZIP) : undefined,
-                },
-                win: {
-                  url: process.env.WIN_EXE ? base + "/" + encodeURIComponent(process.env.WIN_EXE) : undefined,
-                },
-                linux: {
-                  url: process.env.LINUX_APPIMAGE ? base + "/" + encodeURIComponent(process.env.LINUX_APPIMAGE) : undefined,
-                },
-              },
-              androidTv: {
-                versionCode: Number(process.env.GITHUB_RUN_NUMBER || 1),
-                versionName: process.env.VERSION,
-                apkUrl: process.env.TV_APK ? base + "/" + encodeURIComponent(process.env.TV_APK) : undefined,
-              },
-            };
-            fs.writeFileSync("staging/version.json", JSON.stringify(manifest, null, 2));
-          '
-          node scripts/generate-downloads-page.mjs staging/downloads
 
       - name: Upload releases and restart gateway-bridge on 43.157.235.166
         env:
@@ -145,9 +108,11 @@ jobs:
           chmod 600 ~/.ssh/id_deploy
           ssh-keyscan -H 43.157.235.166 >> ~/.ssh/known_hosts
 
-          ssh -i ~/.ssh/id_deploy root@43.157.235.166 "rm -rf /opt/oline-releases/downloads/* && mkdir -p /opt/oline-releases/downloads"
+          # Preserve macOS .dmg/.zip uploaded from local Mac; replace only Windows/APK/YAML artifacts
+          ssh -i ~/.ssh/id_deploy root@43.157.235.166 "mkdir -p /opt/oline-releases/downloads && rm -f /opt/oline-releases/downloads/*.exe /opt/oline-releases/downloads/*.apk /opt/oline-releases/downloads/*.yml"
           scp -i ~/.ssh/id_deploy -r staging/downloads/* root@43.157.235.166:/opt/oline-releases/downloads/
-          scp -i ~/.ssh/id_deploy staging/version.json root@43.157.235.166:/opt/oline-releases/version.json
+          scp -i ~/.ssh/id_deploy scripts/generate-downloads-page.mjs root@43.157.235.166:/tmp/generate-downloads-page.mjs
+          ssh -i ~/.ssh/id_deploy root@43.157.235.166 "VERSION='0.1.${{ github.run_number }}' VERSION_CODE='${{ github.run_number }}' NOTES='Auto-build dari GitHub Actions (${GITHUB_SHA:0:7})' node /tmp/generate-downloads-page.mjs /opt/oline-releases/downloads --manifest /opt/oline-releases/version.json && rm -f /tmp/generate-downloads-page.mjs"
 
           tar -czf server-dist.tar.gz -C artifacts/server-and-tv packages apps
           scp -i ~/.ssh/id_deploy server-dist.tar.gz root@43.157.235.166:/tmp/server-dist.tar.gz
