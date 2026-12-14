@@ -63,6 +63,8 @@ jobs:
       - run: npm ci
       - run: npm install --no-save app-builder-bin
       - run: npm run build:core
+      - name: Set auto-incrementing patch version
+        run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version --workspace=@oline/desktop-companion
       - run: ${{ matrix.cmd }}
         working-directory: apps/desktop-companion
       - uses: actions/upload-artifact@v4
@@ -96,7 +98,7 @@ jobs:
             cp "$APK_PATH" staging/downloads/oline-companion-tv-latest.apk
           fi
 
-          export VERSION=$(node -p "require('./apps/desktop-companion/package.json').version")
+          export VERSION="0.1.${{ github.run_number }}"
           export MAC_DMG=$(find staging/downloads -maxdepth 1 -name '*.dmg' -exec basename {} \; | head -n 1 || true)
           export MAC_ZIP=$(find staging/downloads -maxdepth 1 -name '*.zip' -exec basename {} \; | head -n 1 || true)
           export WIN_EXE=$(find staging/downloads -maxdepth 1 -name '*Setup*.exe' -exec basename {} \; | head -n 1 || true)
