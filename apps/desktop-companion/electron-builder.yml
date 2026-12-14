@@ -11,6 +11,7 @@ files:
   - package.json
 mac:
   category: public.app-category.productivity
+  icon: build/icon.icns
   artifactName: OLINe-Floating-Companion-${version}-${arch}.${ext}
   extendInfo:
     NSMicrophoneUsageDescription: OLINe Floating Companion membutuhkan akses mikrofon untuk Standby Mic dan Notaker rapat.
@@ -20,6 +21,7 @@ mac:
     - dmg
     - zip
 win:
+  icon: build/icon.ico
   target:
     - nsis
     - portable
@@ -29,6 +31,7 @@ portable:
   artifactName: OLINe-Floating-Companion-${version}-portable.${ext}
 linux:
   category: Utility
+  icon: build/icon.png
   target:
     - AppImage
     - deb
