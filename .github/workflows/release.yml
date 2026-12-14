@@ -131,6 +131,7 @@ jobs:
             };
             fs.writeFileSync("staging/version.json", JSON.stringify(manifest, null, 2));
           '
+          node scripts/generate-downloads-page.mjs staging/downloads
 
       - name: Upload releases and restart gateway-bridge on 43.157.235.166
         env:
