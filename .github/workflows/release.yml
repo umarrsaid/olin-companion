@@ -97,10 +97,10 @@ jobs:
           fi
 
           export VERSION=$(node -p "require('./apps/desktop-companion/package.json').version")
-          export MAC_DMG=$(ls staging/downloads/*.dmg 2>/dev/null | head -n 1 | xargs -r basename || true)
-          export MAC_ZIP=$(ls staging/downloads/*-mac.zip 2>/dev/null | head -n 1 | xargs -r basename || true)
-          export WIN_EXE=$(ls staging/downloads/*.exe 2>/dev/null | head -n 1 | xargs -r basename || true)
-          export LINUX_APPIMAGE=$(ls staging/downloads/*.AppImage 2>/dev/null | head -n 1 | xargs -r basename || true)
+          export MAC_DMG=$(find staging/downloads -maxdepth 1 -name '*.dmg' -exec basename {} \; | head -n 1 || true)
+          export MAC_ZIP=$(find staging/downloads -maxdepth 1 -name '*.zip' -exec basename {} \; | head -n 1 || true)
+          export WIN_EXE=$(find staging/downloads -maxdepth 1 -name '*Setup*.exe' -exec basename {} \; | head -n 1 || true)
+          export LINUX_APPIMAGE=$(find staging/downloads -maxdepth 1 -name '*.AppImage' -exec basename {} \; | head -n 1 || true)
 
           node -e '
             const fs = require("fs");

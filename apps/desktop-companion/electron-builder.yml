@@ -11,6 +11,7 @@ files:
   - package.json
 mac:
   category: public.app-category.productivity
+  artifactName: OLINe-Floating-Companion-${version}-${arch}.${ext}
   target:
     - dmg
     - zip
@@ -18,6 +19,10 @@ win:
   target:
     - nsis
     - portable
+nsis:
+  artifactName: OLINe-Floating-Companion-Setup-${version}.${ext}
+portable:
+  artifactName: OLINe-Floating-Companion-${version}-portable.${ext}
 linux:
   category: Utility
   target:
