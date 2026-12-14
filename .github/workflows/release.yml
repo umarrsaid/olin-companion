@@ -63,6 +63,7 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - run: npm install --no-save app-builder-bin
       - run: npm run build:core
       - run: ${{ matrix.cmd }}
         working-directory: apps/desktop-companion
