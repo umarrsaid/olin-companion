@@ -36,6 +36,8 @@ declare global {
       openExternal?: (url: string) => void;
       installUpdate?: (url: string) => Promise<{ ok: boolean; path?: string; autoRestart?: boolean; error?: string }>;
       onUpdateProgress?: (cb: (pct: number) => void) => void;
+      getSessionTokenSync?: () => string | null;
+      setSessionToken?: (token: string | null) => void;
     };
   }
 }
@@ -146,7 +148,29 @@ function setFollowUpWindow(active: boolean, expiresInMs = 0): void {
   }
 }
 
-let sessionToken: string | undefined = localStorage.getItem(SESSION_TOKEN_KEY) || undefined;
+function loadPersistedSessionToken(): string | undefined {
+  const desktopToken = window.olinDesktop?.getSessionTokenSync?.()?.trim();
+  const localToken = localStorage.getItem(SESSION_TOKEN_KEY)?.trim();
+  const resolved = desktopToken || localToken || undefined;
+  if (resolved) {
+    if (!localToken) localStorage.setItem(SESSION_TOKEN_KEY, resolved);
+    if (!desktopToken) window.olinDesktop?.setSessionToken?.(resolved);
+  }
+  return resolved;
+}
+
+function persistSessionToken(token: string | undefined): void {
+  sessionToken = token;
+  if (token) {
+    localStorage.setItem(SESSION_TOKEN_KEY, token);
+    window.olinDesktop?.setSessionToken?.(token);
+  } else {
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+    window.olinDesktop?.setSessionToken?.(null);
+  }
+}
+
+let sessionToken: string | undefined = loadPersistedSessionToken();
 let currentUser: AuthUserInfo | null = null;
 let authLocked = false;
 let isConnected = false;
@@ -341,11 +365,10 @@ const gateway = new OlinGatewayClient({
       showAuthLockedUi(msg.payload.reason);
       openBubble(true, 0);
     } else if (msg.type === 'auth_ok') {
-      sessionToken = msg.payload.sessionToken;
-      localStorage.setItem(SESSION_TOKEN_KEY, msg.payload.sessionToken);
+      persistSessionToken(msg.payload.sessionToken);
       gateway.setAuthToken(msg.payload.sessionToken);
       showAuthenticatedUi(msg.payload.user);
-      if (!autoMicStarted && !liveMicActive && window.olinDesktop) {
+      if (!autoMicStarted && !liveMicActive && !notakerActive && window.olinDesktop) {
         autoMicStarted = true;
         void toggleLiveMic();
       }
@@ -702,6 +725,11 @@ async function toggleLiveMic(): Promise<void> {
     stopLiveMic();
     return;
   }
+  if (notakerActive) {
+    openBubble(true, 4000);
+    appendMessage('olin', 'Mode Notaker sedang aktif. Hentikan Notaker terlebih dahulu untuk memakai Standby Mic.');
+    return;
+  }
 
   // Electron: prefer on-device Silero VAD v5 + MFCC-DTW wake word, falling back to 16kHz PCM ring buffer.
   if (window.olinDesktop) {
@@ -829,8 +857,7 @@ menuLogoutBtn.addEventListener('click', async () => {
   } catch {
     // Ignore network failure on logout and clear local session anyway.
   } finally {
-    sessionToken = undefined;
-    localStorage.removeItem(SESSION_TOKEN_KEY);
+    persistSessionToken(undefined);
     gateway.setAuthToken(undefined);
     menuLogoutBtn.disabled = false;
     closeMenu();
@@ -960,6 +987,7 @@ let notakerTimerId = 0;
 let notakerStartMs = 0;
 let notakerEntries: Array<{ speaker: string; text: string }> = [];
 let notakerCleanup: (() => void) | null = null;
+let resumeMicAfterNotaker = false;
 
 function appendNotakerLine(speaker: string, text: string): void {
   const clean = text.trim();
@@ -1050,10 +1078,14 @@ function attachPcmCapture(
     }
   };
 
+  const silentGain = audioCtx.createGain();
+  silentGain.gain.value = 0;
   src.connect(proc);
-  proc.connect(audioCtx.destination);
+  proc.connect(silentGain);
+  silentGain.connect(audioCtx.destination);
   return () => {
     proc.disconnect();
+    silentGain.disconnect();
     src.disconnect();
     stream.getTracks().forEach((t) => t.stop());
   };
@@ -1069,6 +1101,15 @@ function stopNotaker(generateMom: boolean): void {
   syncUiState();
   notakerCleanup?.();
   notakerCleanup = null;
+
+  if (resumeMicAfterNotaker) {
+    resumeMicAfterNotaker = false;
+    setTimeout(() => {
+      if (!notakerActive && !liveMicActive) {
+        void toggleLiveMic();
+      }
+    }, 350);
+  }
 
   if (generateMom && notakerEntries.length > 0) {
     const transcript = notakerEntries.map((e) => `[${e.speaker}] ${e.text}`).join('\n');
@@ -1087,6 +1128,14 @@ async function startNotaker(): Promise<void> {
   }
   if (!navigator.mediaDevices?.getUserMedia) return;
   closeBubble();
+  // Keep Standby Mic (Alexa-like) and Notaker (GMeet/Zoom) strictly separated
+  if (liveMicActive) {
+    resumeMicAfterNotaker = true;
+    stopLiveMic();
+    await new Promise((r) => setTimeout(r, 200));
+  } else {
+    resumeMicAfterNotaker = false;
+  }
   notakerEntries = [];
   notakerLyrics.innerHTML = '';
   notakerActive = true;
@@ -1097,7 +1146,7 @@ async function startNotaker(): Promise<void> {
   menuNotakerBtn.classList.add('active');
   menuNotakerLabel.textContent = 'Stop Notaker';
   syncUiState();
-  appendNotakerLine('Saya', 'Mode Notaker aktif — mendengarkan rapat...');
+  appendNotakerLine('Saya', 'Mode Notaker aktif (Standby Mic dijeda) — mendengarkan rapat...');
 
   notakerTimerId = window.setInterval(() => {
     const sec = Math.floor((Date.now() - notakerStartMs) / 1000);
@@ -1110,23 +1159,36 @@ async function startNotaker(): Promise<void> {
   const audioCtx = new AudioContext({ sampleRate: 16000 });
   cleanups.push(() => void audioCtx.close());
 
+  let micOk = false;
   try {
     const micStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
     cleanups.push(attachPcmCapture(audioCtx, micStream, 'Saya'));
+    micOk = true;
   } catch {
     appendNotakerLine('Saya', 'Mic tidak tersedia.');
   }
 
+  let sysOk = false;
   try {
     const sysStream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
     sysStream.getVideoTracks().forEach((t) => t.stop());
     if (sysStream.getAudioTracks().length > 0) {
       cleanups.push(attachPcmCapture(audioCtx, sysStream, 'Peserta'));
+      sysOk = true;
     }
   } catch {
     // Optional system audio loopback unavailable; mic capture continues
+  }
+
+  if (sysOk) {
+    appendNotakerLine('Peserta', `Sumber audio: Mic (${micOk ? 'Aktif' : 'Mati'}) • Audio Rapat GMeet/Zoom (Aktif).`);
+  } else {
+    appendNotakerLine(
+      'Peserta',
+      `Sumber audio: Mic (${micOk ? 'Aktif' : 'Mati'}) • Audio Rapat tidak terdeteksi${window.olinDesktop?.getPlatform() === 'darwin' ? ' (cek izin Screen & System Audio Recording di macOS)' : ''}.`,
+    );
   }
 
   notakerCleanup = () => {

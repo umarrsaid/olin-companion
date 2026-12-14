@@ -342,6 +342,35 @@ ipcMain.on('olin:hide', () => {
   mainWindow?.hide();
 });
 
+// Persist auth session token in Electron userData so app upgrades never wipe login state.
+function getSessionFilePath(): string {
+  return path.join(app.getPath('userData'), 'session.json');
+}
+
+ipcMain.on('olin:get-session-token-sync', (ev) => {
+  try {
+    const raw = fs.readFileSync(getSessionFilePath(), 'utf8');
+    const parsed = JSON.parse(raw) as { sessionToken?: string };
+    ev.returnValue = typeof parsed?.sessionToken === 'string' && parsed.sessionToken ? parsed.sessionToken : null;
+  } catch {
+    ev.returnValue = null;
+  }
+});
+
+ipcMain.on('olin:set-session-token', (_ev, token: string | null) => {
+  const filePath = getSessionFilePath();
+  try {
+    if (typeof token === 'string' && token.trim()) {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, JSON.stringify({ sessionToken: token.trim(), updatedAt: new Date().toISOString() }), 'utf8');
+    } else if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // Ignore disk write errors; localStorage fallback remains active
+  }
+});
+
 const companionLogDir = path.join(app.getPath('logs'));
 const companionLogFile = path.join(companionLogDir, 'companion.log');
 function writeCompanionLog(source: string, tag: string, detail: string): void {

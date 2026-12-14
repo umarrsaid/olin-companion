@@ -52,4 +52,8 @@ contextBridge.exposeInMainWorld('olinDesktop', {
   onUpdateProgress: (cb: (pct: number) => void) => {
     ipcRenderer.on('olin:update-progress', (_ev, pct: number) => cb(pct));
   },
+  getSessionTokenSync: (): string | null => ipcRenderer.sendSync('olin:get-session-token-sync') as string | null,
+  setSessionToken: (token: string | null) => {
+    ipcRenderer.send('olin:set-session-token', token);
+  },
 });
