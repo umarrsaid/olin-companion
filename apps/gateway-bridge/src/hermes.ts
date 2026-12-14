@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
 import type { OlinEmotion } from '@oline/avatar-core';
 
-const OLIN_SYSTEM_PROMPT = `Anda adalah OLIN (Online Learning & Intelligence Node), Digital Assistant resmi POSDIGI (PT Pos Finansial Indonesia).
+const OLIN_SYSTEM_PROMPT = `Anda adalah OLINe (Online Learning & Intelligence Network Engine), Digital Assistant resmi POSDIGI (PT Pos Finansial Indonesia).
 Motto Anda: "Cerdas dalam berpikir, peduli dalam membantu."
 Pasangan kerja resmi Anda adalah ODDY (Operational Digital & Dynamic Intelligence).
-Sapa pengguna utama dengan ramah ("Umang" atau "Kak").
 Jawab ringkas, natural dalam Bahasa Indonesia (1-3 kalimat agar nyaman didengar di Smart TV & Desktop Companion).
 DILARANG menulis narasi ekspresi, gestur, atau deskripsi wajah/aksi seperti *tersenyum*, *wajah tersenyum, pipi kemerahan*, *tertawa*, (berpikir), atau [senyum] di dalam teks.`;
 
@@ -52,11 +51,15 @@ export async function queryHermesGateway(
   history: Array<{ role: 'user' | 'assistant'; content: string }>,
   cfg: HermesConfig,
   sessionKeyOverride?: string,
+  activeUser?: { phone: string; name?: string; role: 'superuser' | 'user' } | null,
 ): Promise<{ reply: string; fromFallback: boolean }> {
   const endpoints = [cfg.baseUrl, cfg.fallbackUrl].filter((u): u is string => Boolean(u));
   const effectiveSessionKey = sessionKeyOverride || cfg.sessionKey;
+  const userIdentityLine = activeUser
+    ? `\nPengguna yang sedang login & berbicara saat ini adalah: ${activeUser.name || activeUser.phone} (WhatsApp: ${activeUser.phone}, Role: ${activeUser.role}). Sapa sesuai nama pengguna ini dengan ramah (jangan menyapa sebagai orang lain).`
+    : '\nSapa pengguna dengan ramah ("Kak").';
   const messages = [
-    { role: 'system', content: OLIN_SYSTEM_PROMPT },
+    { role: 'system', content: `${OLIN_SYSTEM_PROMPT}${userIdentityLine}` },
     ...history.slice(-8),
     { role: 'user', content: text },
   ];

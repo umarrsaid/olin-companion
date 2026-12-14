@@ -656,6 +656,7 @@ export function startBridgeServer(
         history,
         hermesCfg,
         activeUser?.hermesSessionKey,
+        activeUser,
       );
       reply = res.reply;
     } finally {
