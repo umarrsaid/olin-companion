@@ -1415,3 +1415,46 @@ test('POST /api/notify delivers per-user DM reminders only to target user and bl
     await handle.close();
   }
 });
+
+test('transcribeAudioBase64 falls back to server Whisper when primary Groq STT returns 429/quota error', async () => {
+  const { transcribeAudioBase64, loadHermesConfig } = await import('./hermes.js');
+  let primaryHits = 0;
+  let fallbackHits = 0;
+
+  const primaryServer = http.createServer((_req, res) => {
+    primaryHits++;
+    res.writeHead(429, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'Rate limit or quota exceeded' } }));
+  });
+  const fallbackServer = http.createServer((_req, res) => {
+    fallbackHits++;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ text: 'Halo Olin cek server' }));
+  });
+
+  await Promise.all([
+    new Promise<void>((resolve) => primaryServer.listen(0, '127.0.0.1', () => resolve())),
+    new Promise<void>((resolve) => fallbackServer.listen(0, '127.0.0.1', () => resolve())),
+  ]);
+
+  try {
+    const pPort = (primaryServer.address() as any).port;
+    const fPort = (fallbackServer.address() as any).port;
+    const cfg = loadHermesConfig({
+      WHISPER_STT_URL: `http://127.0.0.1:${pPort}/v1/audio/transcriptions`,
+      WHISPER_API_KEY: 'gsk-expired-or-empty',
+      WHISPER_MODEL: 'whisper-large-v3-turbo',
+      WHISPER_FALLBACK_URL: `http://127.0.0.1:${fPort}/v1/audio/transcriptions`,
+      WHISPER_FALLBACK_MODEL: 'Systran/faster-whisper-base',
+    });
+
+    const audioBase64 = Buffer.alloc(600, 1).toString('base64');
+    const text = await transcribeAudioBase64(audioBase64, 'audio/wav', cfg);
+    assert.equal(primaryHits, 1);
+    assert.equal(fallbackHits, 1);
+    assert.equal(text, 'Halo Olin cek server');
+  } finally {
+    primaryServer.close();
+    fallbackServer.close();
+  }
+});

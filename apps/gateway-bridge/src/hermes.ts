@@ -20,6 +20,9 @@ export interface HermesConfig {
   whisperSttUrl?: string;
   whisperApiKey?: string;
   whisperModel?: string;
+  whisperFallbackUrl?: string;
+  whisperFallbackApiKey?: string;
+  whisperFallbackModel?: string;
   remoteSshHost?: string;
   localDockerTts?: boolean;
 }
@@ -41,6 +44,15 @@ export function loadHermesConfig(env: NodeJS.ProcessEnv = process.env): HermesCo
     whisperSttUrl: env.WHISPER_STT_URL || 'https://whisper.asisten.umang.my.id/v1/audio/transcriptions',
     whisperApiKey: env.WHISPER_API_KEY || '',
     whisperModel: env.WHISPER_MODEL || 'Systran/faster-whisper-small',
+    whisperFallbackUrl:
+      env.WHISPER_FALLBACK_URL !== undefined
+        ? env.WHISPER_FALLBACK_URL
+        : env.WHISPER_STT_URL &&
+            env.WHISPER_STT_URL !== 'https://whisper.asisten.umang.my.id/v1/audio/transcriptions'
+          ? 'https://whisper.asisten.umang.my.id/v1/audio/transcriptions'
+          : '',
+    whisperFallbackApiKey: env.WHISPER_FALLBACK_API_KEY || '',
+    whisperFallbackModel: env.WHISPER_FALLBACK_MODEL || 'Systran/faster-whisper-base',
     remoteSshHost: env.MAGIC_STORE_SSH || undefined,
     localDockerTts: env.LOCAL_DOCKER_TTS === 'true',
   };
@@ -201,64 +213,91 @@ export async function transcribeAudioBase64(
   promptOverride?: string,
 ): Promise<string> {
   if (!cfg.whisperSttUrl || !base64) return '';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const cleanBase64 = base64.replace(/^data:[^;]+;base64,/, '');
-    const buf = Buffer.from(cleanBase64, 'base64');
-    if (buf.length < 400) return '';
+  const cleanBase64 = base64.replace(/^data:[^;]+;base64,/, '');
+  const buf = Buffer.from(cleanBase64, 'base64');
+  if (buf.length < 400) return '';
 
-    const ext = mimeType.includes('wav')
-      ? 'wav'
-      : mimeType.includes('ogg')
-        ? 'ogg'
-        : mimeType.includes('mp4') || mimeType.includes('m4a')
-          ? 'm4a'
-          : 'webm';
+  const ext = mimeType.includes('wav')
+    ? 'wav'
+    : mimeType.includes('ogg')
+      ? 'ogg'
+      : mimeType.includes('mp4') || mimeType.includes('m4a')
+        ? 'm4a'
+        : 'webm';
 
-    const fd = new FormData();
-    fd.append('file', new Blob([buf], { type: mimeType || 'audio/webm' }), `speech.${ext}`);
-    fd.append('model', cfg.whisperModel || 'Systran/faster-whisper-small');
-    fd.append('language', 'id');
-    fd.append(
-      'prompt',
-      promptOverride || 'Halo Olin, OLINe, cek server, status, jadwal, POSDIGI, bahasa Indonesia.',
-    );
-
-    const res = await fetch(cfg.whisperSttUrl, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: cfg.whisperApiKey ? { Authorization: `Bearer ${cfg.whisperApiKey}` } : {},
-      body: fd,
+  const targets: Array<{ url: string; apiKey: string; model: string; label: string }> = [
+    {
+      url: cfg.whisperSttUrl,
+      apiKey: cfg.whisperApiKey || '',
+      model: cfg.whisperModel || 'Systran/faster-whisper-small',
+      label: 'primary',
+    },
+  ];
+  if (cfg.whisperFallbackUrl && cfg.whisperFallbackUrl !== cfg.whisperSttUrl) {
+    targets.push({
+      url: cfg.whisperFallbackUrl,
+      apiKey: cfg.whisperFallbackApiKey || '',
+      model: cfg.whisperFallbackModel || 'Systran/faster-whisper-base',
+      label: 'fallback',
     });
-    if (!res.ok) return '';
-
-    const data = (await res.json()) as { text?: string };
-    const text = (data.text || '').trim();
-    const lower = text.toLowerCase();
-    const silenceHallucinations = new Set([
-      'terima kasih.',
-      'terima kasih',
-      'terima kasih kerana menonton.',
-      'terima kasih kerana menonton',
-      'selamat tinggal.',
-      'selamat tinggal',
-      'buka semoga.',
-      'buka semoga',
-    ]);
-    if (
-      !text ||
-      lower.includes('cek server, status, jadwal, posdigi, bahasa indonesia') ||
-      silenceHallucinations.has(lower)
-    ) {
-      return '';
-    }
-    return text;
-  } catch {
-    return '';
-  } finally {
-    clearTimeout(timer);
   }
+
+  const silenceHallucinations = new Set([
+    'terima kasih.',
+    'terima kasih',
+    'terima kasih kerana menonton.',
+    'terima kasih kerana menonton',
+    'selamat tinggal.',
+    'selamat tinggal',
+    'buka semoga.',
+    'buka semoga',
+  ]);
+
+  for (const target of targets) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const fd = new FormData();
+      fd.append('file', new Blob([buf], { type: mimeType || 'audio/webm' }), `speech.${ext}`);
+      fd.append('model', target.model);
+      fd.append('language', 'id');
+      fd.append(
+        'prompt',
+        promptOverride || 'Halo Olin, OLINe, cek server, status, jadwal, POSDIGI, bahasa Indonesia.',
+      );
+
+      const res = await fetch(target.url, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {},
+        body: fd,
+      });
+      if (!res.ok) {
+        console.warn(`[stt] ${target.label} HTTP ${res.status} (${target.url}), trying next target if any`);
+        continue;
+      }
+
+      const data = (await res.json()) as { text?: string };
+      const text = (data.text || '').trim();
+      const lower = text.toLowerCase();
+      if (
+        !text ||
+        lower.includes('cek server, status, jadwal, posdigi, bahasa indonesia') ||
+        silenceHallucinations.has(lower)
+      ) {
+        return '';
+      }
+      return text;
+    } catch (err) {
+      console.warn(
+        `[stt] ${target.label} error (${err instanceof Error ? err.message : 'unknown'}), trying next target if any`,
+      );
+      continue;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return '';
 }
 
 export const ANTI_GHOST_PHRASES = [
