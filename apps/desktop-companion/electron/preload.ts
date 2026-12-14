@@ -65,4 +65,22 @@ contextBridge.exposeInMainWorld('olinDesktop', {
   setSessionToken: (token: string | null) => {
     ipcRenderer.send('olin:set-session-token', token);
   },
+  notakerStartSession: (): Promise<string> => ipcRenderer.invoke('olin:notaker-start-session'),
+  notakerSaveSegment: (payload: {
+    meetingId: string;
+    segId: string;
+    speaker: string;
+    base64: string;
+  }): Promise<boolean> => ipcRenderer.invoke('olin:notaker-save-segment', payload),
+  notakerMarkSynced: (payload: {
+    meetingId: string;
+    segId: string;
+    speaker: string;
+    text: string;
+  }): Promise<boolean> => ipcRenderer.invoke('olin:notaker-mark-synced', payload),
+  notakerListPending: (): Promise<
+    Array<{ meetingId: string; segId: string; speaker: 'Saya' | 'Peserta'; base64: string }>
+  > => ipcRenderer.invoke('olin:notaker-list-pending'),
+  notakerFinishSession: (meetingId: string): Promise<{ pendingCount: number }> =>
+    ipcRenderer.invoke('olin:notaker-finish-session', meetingId),
 });

@@ -42,6 +42,23 @@ declare global {
       onUpdateProgress?: (cb: (pct: number) => void) => void;
       getSessionTokenSync?: () => string | null;
       setSessionToken?: (token: string | null) => void;
+      notakerStartSession?: () => Promise<string>;
+      notakerSaveSegment?: (payload: {
+        meetingId: string;
+        segId: string;
+        speaker: string;
+        base64: string;
+      }) => Promise<boolean>;
+      notakerMarkSynced?: (payload: {
+        meetingId: string;
+        segId: string;
+        speaker: string;
+        text: string;
+      }) => Promise<boolean>;
+      notakerListPending?: () => Promise<
+        Array<{ meetingId: string; segId: string; speaker: 'Saya' | 'Peserta'; base64: string }>
+      >;
+      notakerFinishSession?: (meetingId: string) => Promise<{ pendingCount: number }>;
     };
   }
 }
@@ -481,6 +498,7 @@ const gateway = new OlinGatewayClient({
         autoMicStarted = true;
         void toggleLiveMic();
       }
+      void syncPendingNotakerSegments();
       if (justRedeemedMagicCode) {
         justRedeemedMagicCode = false;
         const nickname = getNickname(msg.payload.user);
@@ -1142,6 +1160,8 @@ let notakerCleanup: (() => void) | null = null;
 let resumeMicAfterNotaker = false;
 let notakerLastSysSpeechAt = 0;
 let notakerLastSysRms = 0;
+let notakerCurrentMeetingId: string | null = null;
+let notakerSyncRunning = false;
 
 function appendNotakerLine(speaker: string, text: string): void {
   const clean = text.trim();
@@ -1160,27 +1180,76 @@ function appendNotakerLine(speaker: string, text: string): void {
   }
 }
 
+async function postNotakerTranscribe(base64: string, speaker: 'Saya' | 'Peserta'): Promise<{ ok: boolean; text: string }> {
+  const res = await fetch(`${BRIDGE_API_BASE}/api/notaker/transcribe`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+    },
+    body: JSON.stringify({ base64, mimeType: 'audio/wav', speaker }),
+  });
+  if (!res.ok) return { ok: false, text: '' };
+  const data = (await res.json()) as { ok?: boolean; text?: string };
+  return { ok: Boolean(data.ok), text: data.text?.trim() || '' };
+}
+
+async function syncPendingNotakerSegments(): Promise<void> {
+  if (notakerSyncRunning || !navigator.onLine || !window.olinDesktop?.notakerListPending) return;
+  notakerSyncRunning = true;
+  try {
+    const pending = await window.olinDesktop.notakerListPending();
+    for (const item of pending) {
+      if (!navigator.onLine) break;
+      try {
+        const res = await postNotakerTranscribe(item.base64, item.speaker);
+        if (!res.ok) break;
+        await window.olinDesktop.notakerMarkSynced?.({
+          meetingId: item.meetingId,
+          segId: item.segId,
+          speaker: item.speaker,
+          text: res.text,
+        });
+        if (res.text && item.meetingId === notakerCurrentMeetingId) {
+          appendNotakerLine(item.speaker, res.text);
+        }
+      } catch {
+        break;
+      }
+    }
+  } finally {
+    notakerSyncRunning = false;
+  }
+}
+
+window.addEventListener('online', () => void syncPendingNotakerSegments());
+window.setInterval(() => {
+  if (navigator.onLine) void syncPendingNotakerSegments();
+}, 15000);
+
 async function sendNotakerSegment(samples: Float32Array, speaker: 'Saya' | 'Peserta'): Promise<void> {
   const minSamples = speaker === 'Saya' ? 6400 : 4000;
   if (samples.length < minSamples) return;
   const base64 = encodeFloat32Wav16kBase64(samples);
   if (!base64) return;
+
+  const meetingId = notakerCurrentMeetingId;
+  const segId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  if (meetingId) {
+    await window.olinDesktop?.notakerSaveSegment?.({ meetingId, segId, speaker, base64 });
+  }
+
   try {
-    const res = await fetch(`${BRIDGE_API_BASE}/api/notaker/transcribe`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-      },
-      body: JSON.stringify({ base64, mimeType: 'audio/wav', speaker }),
-    });
+    const res = await postNotakerTranscribe(base64, speaker);
     if (!res.ok) return;
-    const data = (await res.json()) as { ok?: boolean; text?: string };
-    if (data.ok && data.text?.trim()) {
-      appendNotakerLine(speaker, data.text.trim());
+    if (meetingId) {
+      await window.olinDesktop?.notakerMarkSynced?.({ meetingId, segId, speaker, text: res.text });
+    }
+    if (res.text) {
+      appendNotakerLine(speaker, res.text);
     }
   } catch {
-    // Ignore transient network errors during live meeting
+    // Saved locally in notaker-backups; auto-sync retries when connection recovers
   }
 }
 
@@ -1260,7 +1329,7 @@ function attachPcmCapture(
   };
 }
 
-function stopNotaker(generateMom: boolean): void {
+async function stopNotaker(generateMom: boolean): Promise<void> {
   notakerActive = false;
   notakerOpen = false;
   clearInterval(notakerTimerId);
@@ -1280,6 +1349,22 @@ function stopNotaker(generateMom: boolean): void {
         void toggleLiveMic();
       }
     }, 350);
+  }
+
+  const finishedMeetingId = notakerCurrentMeetingId;
+  if (generateMom) {
+    await syncPendingNotakerSegments();
+  }
+  if (finishedMeetingId) {
+    const finishRes = await window.olinDesktop?.notakerFinishSession?.(finishedMeetingId);
+    notakerCurrentMeetingId = null;
+    if (finishRes && finishRes.pendingCount > 0) {
+      openBubble(true, 0);
+      appendMessage(
+        'olin',
+        `Terdapat **${finishRes.pendingCount}** segmen audio rapat tersimpan aman di backup lokal dan akan otomatis disinkronkan saat koneksi kembali stabil.`,
+      );
+    }
   }
 
   if (generateMom && notakerEntries.length > 0) {
@@ -1310,6 +1395,7 @@ async function startNotaker(): Promise<void> {
   notakerEntries = [];
   notakerLastSysSpeechAt = 0;
   notakerLastSysRms = 0;
+  notakerCurrentMeetingId = (await window.olinDesktop?.notakerStartSession?.()) ?? null;
   notakerLyrics.innerHTML = '';
   notakerPermNotice.classList.add('hidden');
   notakerPermNotice.innerHTML = '';

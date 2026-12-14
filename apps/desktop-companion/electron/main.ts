@@ -420,6 +420,124 @@ ipcMain.on('olin:set-session-token', (_ev, token: string | null) => {
   }
 });
 
+// Durable Notaker local backup + offline sync queue under userData/notaker-backups
+function getNotakerBackupRoot(): string {
+  return path.join(app.getPath('userData'), 'notaker-backups');
+}
+
+function safeMeetingDir(meetingId: string): string | null {
+  const clean = String(meetingId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!clean) return null;
+  return path.join(getNotakerBackupRoot(), clean);
+}
+
+ipcMain.handle('olin:notaker-start-session', (): string => {
+  const meetingId = `meeting-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  const dir = safeMeetingDir(meetingId)!;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'meta.json'),
+    JSON.stringify({ meetingId, startedAt: new Date().toISOString(), status: 'recording', entries: [] }, null, 2),
+    'utf8',
+  );
+  return meetingId;
+});
+
+ipcMain.handle(
+  'olin:notaker-save-segment',
+  (_ev, payload: { meetingId: string; segId: string; speaker: string; base64: string }): boolean => {
+    const dir = safeMeetingDir(payload.meetingId);
+    if (!dir || !payload.base64) return false;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const cleanSeg = String(payload.segId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      const cleanSpk = payload.speaker === 'Peserta' ? 'Peserta' : 'Saya';
+      const wavPath = path.join(dir, `${cleanSeg}__${cleanSpk}.wav`);
+      fs.writeFileSync(wavPath, Buffer.from(payload.base64, 'base64'));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+);
+
+ipcMain.handle(
+  'olin:notaker-mark-synced',
+  (_ev, payload: { meetingId: string; segId: string; speaker: string; text: string }): boolean => {
+    const dir = safeMeetingDir(payload.meetingId);
+    if (!dir) return false;
+    try {
+      const cleanSeg = String(payload.segId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      const cleanSpk = payload.speaker === 'Peserta' ? 'Peserta' : 'Saya';
+      const wavPath = path.join(dir, `${cleanSeg}__${cleanSpk}.wav`);
+      if (fs.existsSync(wavPath)) fs.unlinkSync(wavPath);
+
+      const cleanText = String(payload.text || '').trim();
+      if (cleanText) {
+        const metaPath = path.join(dir, 'meta.json');
+        let meta: { meetingId: string; startedAt: string; status: string; entries: Array<{ id: string; speaker: string; text: string; createdAt: string }> } = {
+          meetingId: payload.meetingId,
+          startedAt: new Date().toISOString(),
+          status: 'recording',
+          entries: [],
+        };
+        if (fs.existsSync(metaPath)) {
+          meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as typeof meta;
+        }
+        meta.entries.push({ id: cleanSeg, speaker: cleanSpk, text: cleanText, createdAt: new Date().toISOString() });
+        fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+        fs.appendFileSync(path.join(dir, 'transcript.txt'), `[${cleanSpk}] ${cleanText}\n`, 'utf8');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  },
+);
+
+ipcMain.handle(
+  'olin:notaker-list-pending',
+  (): Array<{ meetingId: string; segId: string; speaker: 'Saya' | 'Peserta'; base64: string }> => {
+    const root = getNotakerBackupRoot();
+    if (!fs.existsSync(root)) return [];
+    const out: Array<{ meetingId: string; segId: string; speaker: 'Saya' | 'Peserta'; base64: string }> = [];
+    try {
+      for (const meetingId of fs.readdirSync(root).sort()) {
+        const dir = path.join(root, meetingId);
+        if (!fs.statSync(dir).isDirectory()) continue;
+        for (const file of fs.readdirSync(dir).sort()) {
+          if (!file.endsWith('.wav')) continue;
+          const m = /^(.+)__(Saya|Peserta)\.wav$/.exec(file);
+          if (!m) continue;
+          const base64 = fs.readFileSync(path.join(dir, file)).toString('base64');
+          out.push({ meetingId, segId: m[1], speaker: m[2] as 'Saya' | 'Peserta', base64 });
+        }
+      }
+    } catch {
+      // Ignore partial read errors
+    }
+    return out;
+  },
+);
+
+ipcMain.handle('olin:notaker-finish-session', (_ev, meetingId: string): { pendingCount: number } => {
+  const dir = safeMeetingDir(meetingId);
+  if (!dir || !fs.existsSync(dir)) return { pendingCount: 0 };
+  try {
+    const pendingCount = fs.readdirSync(dir).filter((f) => f.endsWith('.wav')).length;
+    const metaPath = path.join(dir, 'meta.json');
+    if (fs.existsSync(metaPath)) {
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<string, unknown>;
+      meta.status = pendingCount === 0 ? 'synced' : 'pending_sync';
+      meta.endedAt = new Date().toISOString();
+      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+    }
+    return { pendingCount };
+  } catch {
+    return { pendingCount: 0 };
+  }
+});
+
 const companionLogDir = path.join(app.getPath('logs'));
 const companionLogFile = path.join(companionLogDir, 'companion.log');
 function writeCompanionLog(source: string, tag: string, detail: string): void {
