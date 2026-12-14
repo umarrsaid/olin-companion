@@ -1180,14 +1180,18 @@ function appendNotakerLine(speaker: string, text: string): void {
   }
 }
 
-async function postNotakerTranscribe(base64: string, speaker: 'Saya' | 'Peserta'): Promise<{ ok: boolean; text: string }> {
+async function postNotakerTranscribe(
+  base64: string,
+  speaker: 'Saya' | 'Peserta',
+  context?: string,
+): Promise<{ ok: boolean; text: string }> {
   const res = await fetch(`${BRIDGE_API_BASE}/api/notaker/transcribe`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
     },
-    body: JSON.stringify({ base64, mimeType: 'audio/wav', speaker }),
+    body: JSON.stringify({ base64, mimeType: 'audio/wav', speaker, ...(context ? { context } : {}) }),
   });
   if (!res.ok) return { ok: false, text: '' };
   const data = (await res.json()) as { ok?: boolean; text?: string };
@@ -1239,8 +1243,14 @@ async function sendNotakerSegment(samples: Float32Array, speaker: 'Saya' | 'Pese
     await window.olinDesktop?.notakerSaveSegment?.({ meetingId, segId, speaker, base64 });
   }
 
+  const recentContext = notakerEntries
+    .slice(-2)
+    .map((e) => e.text)
+    .join(' ')
+    .slice(-180);
+
   try {
-    const res = await postNotakerTranscribe(base64, speaker);
+    const res = await postNotakerTranscribe(base64, speaker, recentContext);
     if (!res.ok) return;
     if (meetingId) {
       await window.olinDesktop?.notakerMarkSynced?.({ meetingId, segId, speaker, text: res.text });
@@ -1272,12 +1282,14 @@ function attachPcmCapture(
   const src = audioCtx.createMediaStreamSource(stream);
   const proc = audioCtx.createScriptProcessor(2048, 1, 1);
   const chunks: Float32Array[] = [];
+  const preRoll: Float32Array[] = [];
   let speaking = false;
   let silenceFrames = 0;
 
   proc.onaudioprocess = (ev) => {
     if (!notakerActive) return;
     const input = ev.inputBuffer.getChannelData(0);
+    const frameCopy = new Float32Array(input);
     let sum = 0;
     for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
     const rms = Math.sqrt(sum / input.length);
@@ -1296,23 +1308,30 @@ function attachPcmCapture(
         : 0.018;
 
     if (rms > threshold) {
-      speaking = true;
+      if (!speaking) {
+        speaking = true;
+        chunks.push(...preRoll);
+        preRoll.length = 0;
+      }
       silenceFrames = 0;
-      chunks.push(new Float32Array(input));
-      if (chunks.length >= 60) {
+      chunks.push(frameCopy);
+      if (chunks.length >= 120) {
         const merged = mergeChunks(chunks);
         chunks.length = 0;
         void sendNotakerSegment(merged, speaker);
       }
     } else if (speaking) {
-      chunks.push(new Float32Array(input));
+      chunks.push(frameCopy);
       silenceFrames++;
-      if (silenceFrames >= 8) {
+      if (silenceFrames >= 14) {
         speaking = false;
         const merged = mergeChunks(chunks);
         chunks.length = 0;
         void sendNotakerSegment(merged, speaker);
       }
+    } else {
+      preRoll.push(frameCopy);
+      if (preRoll.length > 4) preRoll.shift();
     }
   };
 

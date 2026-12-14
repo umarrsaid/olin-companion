@@ -342,12 +342,17 @@ export function startBridgeServer(
                 base64?: string;
                 mimeType?: string;
                 speaker?: string;
+                context?: string;
               };
               const base64 = String(body.base64 || '');
               const mimeType = String(body.mimeType || 'audio/wav');
               const speaker = String(body.speaker || 'Rapat');
+              const extraContext = String(body.context || '').trim().slice(-180);
+              const prompt = extraContext
+                ? `${NOTAKER_WHISPER_PROMPT} Konteks sebelumnya: ${extraContext}`
+                : NOTAKER_WHISPER_PROMPT;
               const text = base64
-                ? await transcribeAudioBase64(base64, mimeType, cfg, NOTAKER_WHISPER_PROMPT)
+                ? await transcribeAudioBase64(base64, mimeType, cfg, prompt)
                 : '';
               res.writeHead(200, corsHeaders);
               res.end(JSON.stringify({ ok: true, text, speaker }));

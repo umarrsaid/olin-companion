@@ -247,6 +247,12 @@ export async function transcribeAudioBase64(
     'terima kasih',
     'terima kasih kerana menonton.',
     'terima kasih kerana menonton',
+    'terima kasih telah menonton.',
+    'terima kasih telah menonton',
+    'terima kasih sudah menonton.',
+    'terima kasih sudah menonton',
+    'sampai jumpa.',
+    'sampai jumpa',
     'selamat tinggal.',
     'selamat tinggal',
     'buka semoga.',
@@ -261,6 +267,7 @@ export async function transcribeAudioBase64(
       fd.append('file', new Blob([buf], { type: mimeType || 'audio/webm' }), `speech.${ext}`);
       fd.append('model', target.model);
       fd.append('language', 'id');
+      fd.append('temperature', '0');
       fd.append(
         'prompt',
         promptOverride || 'Halo Olin, OLINe, cek server, status, jadwal, POSDIGI, bahasa Indonesia.',
