@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -280,6 +281,60 @@ ipcMain.handle('olin:check-update', async () => {
 ipcMain.on('olin:open-external', (_ev, url: string) => {
   if (typeof url === 'string' && /^https:\/\//i.test(url)) {
     void shell.openExternal(url);
+  }
+});
+
+ipcMain.handle('olin:install-update', async (_ev, downloadUrl: string) => {
+  if (typeof downloadUrl !== 'string' || !downloadUrl.startsWith('https://olin-ai.asisten.umang.my.id/')) {
+    return { ok: false, error: 'URL update tidak valid.' };
+  }
+  try {
+    const res = await fetch(downloadUrl);
+    if (!res.ok || !res.body) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const total = Number(res.headers.get('content-length') || 0);
+    const filename = path.basename(new URL(downloadUrl).pathname) || 'oline-update.bin';
+    const destDir = process.platform === 'win32' ? app.getPath('temp') : app.getPath('downloads');
+    const destPath = path.join(destDir, decodeURIComponent(filename));
+
+    const fileStream = fs.createWriteStream(destPath);
+    const reader = res.body.getReader();
+    let received = 0;
+    let lastPct = -1;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        fileStream.write(Buffer.from(value));
+        received += value.byteLength;
+        if (total > 0) {
+          const pct = Math.min(100, Math.round((received / total) * 100));
+          if (pct !== lastPct && (pct % 5 === 0 || pct === 100)) {
+            lastPct = pct;
+            mainWindow?.webContents.send('olin:update-progress', pct);
+          }
+        }
+      }
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      fileStream.end(() => resolve());
+      fileStream.on('error', reject);
+    });
+
+    if (process.platform === 'win32' && destPath.toLowerCase().endsWith('.exe')) {
+      const child = spawn(destPath, ['/S'], { detached: true, stdio: 'ignore' });
+      child.unref();
+      setTimeout(() => app.quit(), 400);
+      return { ok: true, path: destPath, autoRestart: true };
+    }
+
+    await shell.openPath(destPath);
+    return { ok: true, path: destPath, autoRestart: false };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Gagal mengunduh update.' };
   }
 });
 

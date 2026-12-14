@@ -47,4 +47,9 @@ contextBridge.exposeInMainWorld('olinDesktop', {
   openExternal: (url: string) => {
     ipcRenderer.send('olin:open-external', url);
   },
+  installUpdate: (url: string): Promise<{ ok: boolean; path?: string; autoRestart?: boolean; error?: string }> =>
+    ipcRenderer.invoke('olin:install-update', url),
+  onUpdateProgress: (cb: (pct: number) => void) => {
+    ipcRenderer.on('olin:update-progress', (_ev, pct: number) => cb(pct));
+  },
 });

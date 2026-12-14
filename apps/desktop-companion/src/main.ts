@@ -34,6 +34,8 @@ declare global {
         downloadUrl?: string;
       }>;
       openExternal?: (url: string) => void;
+      installUpdate?: (url: string) => Promise<{ ok: boolean; path?: string; autoRestart?: boolean; error?: string }>;
+      onUpdateProgress?: (cb: (pct: number) => void) => void;
     };
   }
 }
@@ -1154,8 +1156,34 @@ async function runUpdateCheck(manual: boolean): Promise<void> {
     openBubble(true, 0);
     appendMessage(
       'olin',
-      `Tersedia versi baru **v${res.latestVersion}** (saat ini **v${res.currentVersion}**).${res.notes ? `\n${res.notes}` : ''}\n\nUnduh pembaruan: [${res.downloadUrl}](${res.downloadUrl})`,
+      `Tersedia versi baru **v${res.latestVersion}** (saat ini **v${res.currentVersion}**).${res.notes ? `\n${res.notes}` : ''}`,
     );
+    if (res.downloadUrl && window.olinDesktop?.installUpdate) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'notaker-btn primary';
+      btn.style.alignSelf = 'flex-start';
+      btn.textContent = `⬇️ Download & Upgrade ke v${res.latestVersion}`;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Mengunduh update 0%...';
+        window.olinDesktop?.onUpdateProgress?.((pct) => {
+          btn.textContent = `Mengunduh update ${pct}%...`;
+        });
+        const inst = await window.olinDesktop!.installUpdate!(res.downloadUrl!);
+        if (!inst.ok) {
+          btn.disabled = false;
+          btn.textContent = `⬇️ Coba Upgrade Lagi`;
+          appendMessage('olin', `Gagal mengunduh update: ${inst.error || 'unknown'}`);
+        } else if (inst.autoRestart) {
+          btn.textContent = 'Memasang & restart...';
+        } else {
+          btn.textContent = 'Installer dibuka ✓';
+        }
+      });
+      bubbleMessages.appendChild(btn);
+      bubbleScroll.scrollTop = bubbleScroll.scrollHeight;
+    }
   } else if (manual) {
     menuUpdateLabel.textContent = `v${res.currentVersion} ✓`;
     openBubble(true, 6000);
