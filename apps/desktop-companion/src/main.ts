@@ -1348,6 +1348,63 @@ function attachPcmCapture(
   };
 }
 
+async function attachSileroNotakerCapture(
+  audioCtx: AudioContext,
+  stream: MediaStream,
+  speaker: 'Saya' | 'Peserta',
+): Promise<() => void> {
+  try {
+    const vad = await MicVAD.new({
+      baseAssetPath: './vad/',
+      onnxWASMBasePath: './vad/',
+      model: 'v5',
+      ortConfig: (ort: any) => {
+        if (ort?.env?.wasm) {
+          ort.env.wasm.numThreads = 1;
+          ort.env.wasm.proxy = false;
+        }
+      },
+      getStream: async () => stream,
+      pauseStream: async () => {},
+      resumeStream: async () => stream,
+      preSpeechPadMs: 480,
+      redemptionMs: 1100,
+      minSpeechMs: speaker === 'Saya' ? 320 : 220,
+      positiveSpeechThreshold: 0.62,
+      negativeSpeechThreshold: 0.42,
+      onSpeechEnd: (audio: Float32Array) => {
+        if (!notakerActive || audio.length < 3200) return;
+        let sum = 0;
+        for (let i = 0; i < audio.length; i++) sum += audio[i] * audio[i];
+        const rms = Math.sqrt(sum / audio.length);
+
+        if (speaker === 'Peserta') {
+          if (rms > 0.012) {
+            notakerLastSysSpeechAt = Date.now();
+            notakerLastSysRms = rms;
+          }
+        } else {
+          const sysActiveRecently = Date.now() - notakerLastSysSpeechAt < 1400;
+          if (sysActiveRecently && rms < Math.max(0.055, notakerLastSysRms * 0.9)) {
+            return; // Drop speaker bleed while remote participants are speaking
+          }
+          if (rms < 0.015) return;
+        }
+
+        void sendNotakerSegment(audio, speaker);
+      },
+    });
+    await vad.start();
+    return () => {
+      void vad.destroy();
+      stream.getTracks().forEach((t) => t.stop());
+    };
+  } catch {
+    // Fallback to PCM RMS capture if AudioWorklet/VAD fails
+    return attachPcmCapture(audioCtx, stream, speaker);
+  }
+}
+
 async function stopNotaker(generateMom: boolean): Promise<void> {
   notakerActive = false;
   notakerOpen = false;
@@ -1444,7 +1501,7 @@ async function startNotaker(): Promise<void> {
     const micStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
-    cleanups.push(attachPcmCapture(audioCtx, micStream, 'Saya'));
+    cleanups.push(await attachSileroNotakerCapture(audioCtx, micStream, 'Saya'));
     micOk = true;
   } catch {
     appendNotakerLine('Saya', 'Mic tidak tersedia.');
@@ -1455,7 +1512,7 @@ async function startNotaker(): Promise<void> {
     const sysStream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
     sysStream.getVideoTracks().forEach((t) => t.stop());
     if (sysStream.getAudioTracks().length > 0) {
-      cleanups.push(attachPcmCapture(audioCtx, sysStream, 'Peserta'));
+      cleanups.push(await attachSileroNotakerCapture(audioCtx, sysStream, 'Peserta'));
       sysOk = true;
     }
   } catch {
