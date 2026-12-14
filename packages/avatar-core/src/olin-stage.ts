@@ -268,29 +268,9 @@ export class OlinAvatarStage {
       }
     }
 
-    // Never mix robotic Web Speech API mid-response when real Edge TTS audio is active/expected
-    if (params.audioBase64 === '') {
-      this.simStartAt = performance.now();
-      return;
-    }
-
-    // Fallback: Web Speech API + timeline lipsync
-    this.speakingActive = true;
-    this.speakingWithAudio = false;
-    this.simStartAt = performance.now();
-
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(params.text);
-      u.lang = 'id-ID';
-      u.rate = 1.15;
-      u.onend = () => {
-        if (token === this.speechToken) this.finishCurrentChunk();
-      };
-      u.onerror = () => {
-        if (token === this.speechToken) this.finishCurrentChunk();
-      };
-      window.speechSynthesis.speak(u);
+    // Never fall back to OS Web Speech API (keeps OLINe voice strictly id-ID-GadisNeural)
+    if (token === this.speechToken) {
+      this.finishCurrentChunk();
     }
   }
 
