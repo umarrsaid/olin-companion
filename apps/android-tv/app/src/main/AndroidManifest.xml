@@ -23,7 +23,10 @@
 
     <application
         android:allowBackup="true"
-        android:label="OLINe Companion TV"
+        android:banner="@drawable/tv_banner"
+        android:icon="@mipmap/ic_launcher"
+        android:label="OLINe Assistant"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.OlinTV"
         android:usesCleartextTraffic="true">
@@ -46,7 +49,7 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
-            android:label="OLINe TV Settings" />
+            android:label="OLINe Assistant Settings" />
 
         <!-- Pola B: Android TV Screensaver (Daydream) Service -->
         <service
