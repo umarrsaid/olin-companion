@@ -1,6 +1,9 @@
 {
   "name": "@oline/desktop-companion",
   "version": "0.1.0",
+  "description": "OLINe Floating AI Companion for Desktop (POSDIGI)",
+  "author": "PT Pos Finansial Indonesia (POSDIGI) <official@posdigi.co.id>",
+  "homepage": "https://olin-ai.asisten.umang.my.id",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.js",

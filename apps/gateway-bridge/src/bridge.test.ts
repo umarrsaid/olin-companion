@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { WebSocket } from 'ws';
+(globalThis as any).WebSocket ??= WebSocket;
 import { OlinGatewayClient, type OutboundMessage } from '@oline/avatar-core';
 import { AuthError, AuthManager, normalizeWaPhone, type ExecFileFn } from './auth.js';
 import {
