@@ -28,6 +28,9 @@ jobs:
       - name: Build Android TV APK
         continue-on-error: true
         working-directory: apps/android-tv
+        env:
+          OLIN_VERSION_CODE: ${{ github.run_number }}
+          OLIN_VERSION_NAME: 0.1.${{ github.run_number }}
         run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
@@ -93,16 +96,16 @@ jobs:
         run: |
           mkdir -p staging/downloads
           find artifacts/mac-dist artifacts/win-dist artifacts/linux-dist -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.yml' \) -exec cp {} staging/downloads/ \; || true
+          export VERSION="0.1.${{ github.run_number }}"
           APK_PATH=$(find artifacts/server-and-tv -name 'app-debug.apk' | head -n 1)
           if [ -n "$APK_PATH" ]; then
-            cp "$APK_PATH" staging/downloads/oline-companion-tv-latest.apk
+            cp "$APK_PATH" "staging/downloads/OLINe-Assistant-TV-${VERSION}.apk"
           fi
-
-          export VERSION="0.1.${{ github.run_number }}"
           export MAC_DMG=$(find staging/downloads -maxdepth 1 -name '*.dmg' -exec basename {} \; | head -n 1 || true)
           export MAC_ZIP=$(find staging/downloads -maxdepth 1 -name '*.zip' -exec basename {} \; | head -n 1 || true)
           export WIN_EXE=$(find staging/downloads -maxdepth 1 -name '*Setup*.exe' -exec basename {} \; | head -n 1 || true)
           export LINUX_APPIMAGE=$(find staging/downloads -maxdepth 1 -name '*.AppImage' -exec basename {} \; | head -n 1 || true)
+          export TV_APK=$(find staging/downloads -maxdepth 1 -name '*.apk' -exec basename {} \; | head -n 1 || true)
 
           node -e '
             const fs = require("fs");
@@ -124,9 +127,9 @@ jobs:
                 },
               },
               androidTv: {
-                versionCode: 1,
+                versionCode: Number(process.env.GITHUB_RUN_NUMBER || 1),
                 versionName: process.env.VERSION,
-                apkUrl: base + "/oline-companion-tv-latest.apk",
+                apkUrl: process.env.TV_APK ? base + "/" + encodeURIComponent(process.env.TV_APK) : undefined,
               },
             };
             fs.writeFileSync("staging/version.json", JSON.stringify(manifest, null, 2));

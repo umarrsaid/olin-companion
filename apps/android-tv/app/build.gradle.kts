@@ -11,8 +11,8 @@ android {
         applicationId = "id.co.posdigi.olin.tv"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = System.getenv("OLIN_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("OLIN_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
     }
 
     buildTypes {
