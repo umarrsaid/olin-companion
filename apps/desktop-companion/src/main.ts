@@ -597,7 +597,7 @@ function startElectronVadLoop(stream: MediaStream): void {
       }
     }
 
-    if (rms > 0.025) {
+    if (rms > 0.009) {
       loudFrames++;
       if (!speakingNow && loudFrames >= 2) {
         beginUtterance();
@@ -619,6 +619,12 @@ async function startSileroOnDeviceVad(): Promise<boolean> {
       baseAssetPath: './vad/',
       onnxWASMBasePath: './vad/',
       model: 'v5',
+      ortConfig: (ort: any) => {
+        if (ort?.env?.wasm) {
+          ort.env.wasm.numThreads = 1;
+          ort.env.wasm.proxy = false;
+        }
+      },
       preSpeechPadMs: 450,
       redemptionMs: 750,
       minSpeechMs: 160,
@@ -698,6 +704,7 @@ async function toggleLiveMic(): Promise<void> {
   // Electron: prefer on-device Silero VAD v5 + MFCC-DTW wake word, falling back to 16kHz PCM ring buffer.
   if (window.olinDesktop) {
     const startedSilero = await startSileroOnDeviceVad();
+    companionLog('MIC_START', `silero=${startedSilero}`);
     if (startedSilero) {
       setLiveMicUi(true);
       closeBubble();

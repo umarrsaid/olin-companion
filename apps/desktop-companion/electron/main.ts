@@ -147,6 +147,14 @@ function createFloatingWindow(): void {
     mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   }
 
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(
+      permission === 'media' ||
+        permission === 'display-capture' ||
+        permission === 'notifications',
+    );
+  });
+
   session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => {
     void desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
       if (sources.length > 0) {
