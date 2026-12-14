@@ -25,6 +25,10 @@ contextBridge.exposeInMainWorld('olinDesktop', {
   hideWindow: () => {
     ipcRenderer.send('olin:hide');
   },
+  quitApp: () => {
+    ipcRenderer.send('olin:quit-app');
+  },
+  confirmLogout: (): Promise<boolean> => ipcRenderer.invoke('olin:confirm-logout'),
   onToggleLiveMic: (cb: () => void) => {
     ipcRenderer.on('olin:toggle-live-mic', () => cb());
   },

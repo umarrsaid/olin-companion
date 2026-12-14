@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
@@ -370,6 +370,25 @@ ipcMain.handle('olin:install-update', async (_ev, downloadUrl: string) => {
 
 ipcMain.on('olin:hide', () => {
   mainWindow?.hide();
+});
+
+ipcMain.on('olin:quit-app', () => {
+  app.quit();
+});
+
+ipcMain.handle('olin:confirm-logout', async (): Promise<boolean> => {
+  const opts = {
+    type: 'warning' as const,
+    title: 'Konfirmasi Logout',
+    message: 'Anda yakin ingin Logout dari OLINe Assistant?',
+    detail:
+      'Sesi login Anda akan dihapus dan Anda harus memasukkan Kode Magic lagi saat masuk kembali.',
+    buttons: ['Batal', 'Ya, Logout'],
+    defaultId: 0,
+    cancelId: 0,
+  };
+  const res = mainWindow ? await dialog.showMessageBox(mainWindow, opts) : await dialog.showMessageBox(opts);
+  return res.response === 1;
 });
 
 // Persist auth session token in Electron userData so app upgrades never wipe login state.

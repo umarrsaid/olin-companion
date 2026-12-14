@@ -20,6 +20,8 @@ declare global {
       setSizePreset: (width: number) => void;
       openContextMenu: () => void;
       hideWindow: () => void;
+      quitApp?: () => void;
+      confirmLogout?: () => Promise<boolean>;
       onToggleLiveMic: (cb: () => void) => void;
       onStopSpeaking?: (cb: () => void) => void;
       onDockSide: (cb: (side: 'left' | 'right') => void) => void;
@@ -69,6 +71,7 @@ const authLoginError = document.getElementById('auth-login-error')!;
 const assistiveMenu = document.getElementById('assistive-menu')!;
 const menuLoginBtn = document.getElementById('menu-login') as HTMLButtonElement;
 const menuLogoutBtn = document.getElementById('menu-logout') as HTMLButtonElement;
+const menuQuitBtn = document.getElementById('menu-quit') as HTMLButtonElement;
 const menuChatBtn = document.getElementById('menu-chat') as HTMLButtonElement;
 const menuMicBtn = document.getElementById('menu-mic') as HTMLButtonElement;
 const menuMicLabel = document.getElementById('menu-mic-label')!;
@@ -964,6 +967,13 @@ authLoginForm.addEventListener('submit', (e) => {
 });
 
 menuLogoutBtn.addEventListener('click', async () => {
+  const confirmed = window.olinDesktop?.confirmLogout
+    ? await window.olinDesktop.confirmLogout()
+    : window.confirm(
+        'Anda yakin ingin Logout?\n\nSetelah Logout, sesi Anda akan dihapus dan Anda harus memasukkan Kode Magic lagi.',
+      );
+  if (!confirmed) return;
+
   const tokenToRevoke = sessionToken;
   menuLogoutBtn.disabled = true;
   try {
@@ -984,6 +994,15 @@ menuLogoutBtn.addEventListener('click', async () => {
     closeMenu();
     showAuthLockedUi();
     openBubble(true, 0);
+  }
+});
+
+menuQuitBtn.addEventListener('click', () => {
+  closeMenu();
+  if (window.olinDesktop?.quitApp) {
+    window.olinDesktop.quitApp();
+  } else {
+    window.close();
   }
 });
 
