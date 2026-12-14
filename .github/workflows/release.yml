@@ -50,9 +50,6 @@ jobs:
           - os: windows-latest
             cmd: npm run dist:win
             artifact: win-dist
-          - os: ubuntu-latest
-            cmd: npm run dist:linux
-            artifact: linux-dist
     runs-on: ${{ matrix.os }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
