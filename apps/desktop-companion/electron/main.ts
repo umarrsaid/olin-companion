@@ -388,6 +388,13 @@ ipcMain.on('olin:log', (_ev, payload: { tag?: string; detail?: string }) => {
   writeCompanionLog('renderer', String(payload?.tag || 'INFO'), String(payload?.detail || ''));
 });
 
+if (process.platform === 'darwin') {
+  app.commandLine.appendSwitch(
+    'enable-features',
+    'MacCatapSystemAudioLoopback,MacSckSystemAudioLoopbackOverride',
+  );
+}
+
 app.whenReady().then(() => {
   createFloatingWindow();
   createTray();

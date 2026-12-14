@@ -12,6 +12,10 @@ files:
 mac:
   category: public.app-category.productivity
   artifactName: OLINe-Floating-Companion-${version}-${arch}.${ext}
+  extendInfo:
+    NSMicrophoneUsageDescription: OLINe Floating Companion membutuhkan akses mikrofon untuk Standby Mic dan Notaker rapat.
+    NSScreenCaptureUsageDescription: OLINe Floating Companion membutuhkan akses Screen & System Audio Recording untuk merekam suara peserta rapat (GMeet/Zoom/Teams) di mode Notaker.
+    NSAudioCaptureUsageDescription: OLINe Floating Companion membutuhkan akses System Audio untuk mencatat audio peserta rapat di mode Notaker.
   target:
     - dmg
     - zip
