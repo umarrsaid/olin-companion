@@ -64,7 +64,7 @@ class OlinOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
                 channelId,
-                "OLINe Floating Companion",
+                "OLINe Assistant",
                 NotificationManager.IMPORTANCE_LOW
             )
             nm.createNotificationChannel(ch)

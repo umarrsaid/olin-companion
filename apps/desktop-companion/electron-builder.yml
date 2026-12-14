@@ -1,5 +1,5 @@
 appId: id.co.posdigi.olin.desktop
-productName: OLINe Floating Companion
+productName: OLINe Assistant
 copyright: Copyright © 2026 PT Pos Finansial Indonesia (POSDIGI)
 electronVersion: 33.4.11
 directories:
@@ -12,11 +12,11 @@ files:
 mac:
   category: public.app-category.productivity
   icon: build/icon.icns
-  artifactName: OLINe-Floating-Companion-${version}-${arch}.${ext}
+  artifactName: OLINe-Assistant-${version}-${arch}.${ext}
   extendInfo:
-    NSMicrophoneUsageDescription: OLINe Floating Companion membutuhkan akses mikrofon untuk Standby Mic dan Notaker rapat.
-    NSScreenCaptureUsageDescription: OLINe Floating Companion membutuhkan akses Screen & System Audio Recording untuk merekam suara peserta rapat (GMeet/Zoom/Teams) di mode Notaker.
-    NSAudioCaptureUsageDescription: OLINe Floating Companion membutuhkan akses System Audio untuk mencatat audio peserta rapat di mode Notaker.
+    NSMicrophoneUsageDescription: OLINe Assistant membutuhkan akses mikrofon untuk Standby Mic dan Notaker rapat.
+    NSScreenCaptureUsageDescription: OLINe Assistant membutuhkan akses Screen & System Audio Recording untuk merekam suara peserta rapat (GMeet/Zoom/Teams) di mode Notaker.
+    NSAudioCaptureUsageDescription: OLINe Assistant membutuhkan akses System Audio untuk mencatat audio peserta rapat di mode Notaker.
   target:
     - dmg
     - zip
@@ -26,9 +26,9 @@ win:
     - nsis
     - portable
 nsis:
-  artifactName: OLINe-Floating-Companion-Setup-${version}.${ext}
+  artifactName: OLINe-Assistant-Setup-${version}.${ext}
 portable:
-  artifactName: OLINe-Floating-Companion-${version}-portable.${ext}
+  artifactName: OLINe-Assistant-${version}-portable.${ext}
 linux:
   category: Utility
   icon: build/icon.png

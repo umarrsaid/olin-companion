@@ -52,7 +52,7 @@
         <service
             android:name=".OlinDreamService"
             android:exported="true"
-            android:label="OLINe Floating Companion"
+            android:label="OLINe Assistant"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

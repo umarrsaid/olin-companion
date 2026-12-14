@@ -2,7 +2,7 @@
   "name": "oline-ai-companion",
   "version": "0.1.0",
   "private": true,
-  "description": "OLINe Floating Companion — AI Assistant 2D/3D Ekspresif untuk Android Smart TV & Desktop (Windows, Linux, macOS)",
+  "description": "OLINe Assistant — AI Assistant 2D/3D Ekspresif untuk Android Smart TV & Desktop (Windows, Linux, macOS)",
   "workspaces": [
     "packages/*",
     "apps/*"

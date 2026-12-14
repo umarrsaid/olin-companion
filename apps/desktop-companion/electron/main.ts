@@ -179,7 +179,7 @@ function createTray(): void {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="7" fill="#002D5B"/><circle cx="8" cy="8" r="4" fill="#E45B18"/></svg>`;
   const icon = nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
   tray = new Tray(icon);
-  tray.setToolTip('OLINe Floating Companion — POSDIGI');
+  tray.setToolTip('OLINe Assistant — POSDIGI');
   tray.setContextMenu(buildContextMenu());
   tray.on('click', () => toggleVisibility());
 }

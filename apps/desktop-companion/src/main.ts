@@ -216,7 +216,7 @@ function appendPermissionNotice(kind: 'mic' | 'screen-audio' | 'stereo-mix'): vo
   } else if (kind === 'mic') {
     title = 'Izin Mikrofon Belum Aktif';
     if (isMac) {
-      steps = '1) Buka <b>Privacy &amp; Security → Microphone</b><br>2) Aktifkan <b>OLINe Floating Companion</b>, lalu restart app.';
+      steps = '1) Buka <b>Privacy &amp; Security → Microphone</b><br>2) Aktifkan <b>OLINe Assistant</b>, lalu restart app.';
     } else if (isWin) {
       steps = '1) Aktifkan <b>Let desktop apps access your microphone</b><br>2) Di <b>Volume Mixer</b>, pastikan Input device = <b>Microphone</b>.';
       buttons.push({ label: 'Buka Volume Mixer', target: 'sound-mixer' });
@@ -227,7 +227,7 @@ function appendPermissionNotice(kind: 'mic' | 'screen-audio' | 'stereo-mix'): vo
   } else {
     title = 'Audio Rapat (GMeet/Zoom) Tidak Terdeteksi';
     if (isMac) {
-      steps = '1) Buka <b>Screen &amp; System Audio Recording</b><br>2) Aktifkan <b>OLINe Floating Companion</b>, lalu restart app.';
+      steps = '1) Buka <b>Screen &amp; System Audio Recording</b><br>2) Aktifkan <b>OLINe Assistant</b>, lalu restart app.';
       buttons.push({ label: 'Buka Izin Screen & Audio', target: 'screen-audio', accent: true });
     } else if (isWin) {
       steps = '1) Pastikan speaker/output audio aktif<br>2) Cek pengaturan Sound Windows jika suara peserta tidak masuk.';
@@ -1394,7 +1394,7 @@ async function runUpdateCheck(manual: boolean): Promise<void> {
   } else if (manual) {
     menuUpdateLabel.textContent = `v${res.currentVersion} ✓`;
     openBubble(true, 6000);
-    appendMessage('olin', `OLINe Floating Companion sudah versi terbaru (**v${res.currentVersion}**).`);
+    appendMessage('olin', `OLINe Assistant sudah versi terbaru (**v${res.currentVersion}**).`);
   }
 }
 
