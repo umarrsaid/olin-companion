@@ -151,6 +151,80 @@ body,
   display: none;
 }
 
+.bubble-logout-btn {
+  border: 1px solid rgba(254, 202, 202, 0.35);
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: rgba(185, 28, 28, 0.25);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bubble-logout-btn:hover {
+  background: rgba(185, 28, 28, 0.45);
+}
+
+.bubble-logout-btn.hidden {
+  display: none;
+}
+
+.logout-confirm-card {
+  margin: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(0, 45, 91, 0.14);
+  box-shadow: 0 12px 28px rgba(0, 30, 70, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.logout-confirm-card.hidden {
+  display: none;
+}
+
+.logout-confirm-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.logout-confirm-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.logout-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.logout-pill-btn {
+  border: 1px solid rgba(0, 45, 91, 0.12);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #f8fafc;
+  color: var(--navy);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.logout-pill-btn.danger {
+  background: #fef2f2;
+  border-color: rgba(185, 28, 28, 0.22);
+  color: #b91c1c;
+}
+
 .conn-dot {
   width: 8px;
   height: 8px;

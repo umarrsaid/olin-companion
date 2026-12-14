@@ -59,6 +59,10 @@ const connDot = document.getElementById('conn-dot')!;
 const authUserPill = document.getElementById('auth-user-pill')!;
 const btnCloseBubble = document.getElementById('btn-close-bubble') as HTMLButtonElement;
 const btnStopSpeaking = document.getElementById('btn-stop-speaking') as HTMLButtonElement;
+const btnBubbleLogout = document.getElementById('btn-bubble-logout') as HTMLButtonElement;
+const logoutConfirmCard = document.getElementById('logout-confirm-card')!;
+const btnLogoutCancel = document.getElementById('btn-logout-cancel') as HTMLButtonElement;
+const btnLogoutConfirm = document.getElementById('btn-logout-confirm') as HTMLButtonElement;
 const standbyPill = document.getElementById('standby-pill') as HTMLButtonElement;
 const thinkingPill = document.getElementById('thinking-pill')!;
 
@@ -70,7 +74,6 @@ const authLoginError = document.getElementById('auth-login-error')!;
 
 const assistiveMenu = document.getElementById('assistive-menu')!;
 const menuLoginBtn = document.getElementById('menu-login') as HTMLButtonElement;
-const menuLogoutBtn = document.getElementById('menu-logout') as HTMLButtonElement;
 const menuQuitBtn = document.getElementById('menu-quit') as HTMLButtonElement;
 const menuChatBtn = document.getElementById('menu-chat') as HTMLButtonElement;
 const menuMicBtn = document.getElementById('menu-mic') as HTMLButtonElement;
@@ -408,8 +411,9 @@ function showAuthLockedUi(reason?: string): void {
 
   authUserPill.classList.add('hidden');
   authUserPill.textContent = '';
+  btnBubbleLogout.classList.add('hidden');
+  logoutConfirmCard.classList.add('hidden');
   menuLoginBtn.classList.remove('hidden');
-  menuLogoutBtn.classList.add('hidden');
 
   bubbleScroll.classList.add('hidden');
   bubbleForm.classList.add('hidden');
@@ -439,8 +443,9 @@ function showAuthenticatedUi(user: AuthUserInfo): void {
   authUserPill.textContent = nickname;
   authUserPill.title = nickname;
   authUserPill.classList.remove('hidden');
+  btnBubbleLogout.classList.remove('hidden');
+  logoutConfirmCard.classList.add('hidden');
   menuLoginBtn.classList.add('hidden');
-  menuLogoutBtn.classList.remove('hidden');
 }
 
 const gateway = new OlinGatewayClient({
@@ -966,16 +971,22 @@ authLoginForm.addEventListener('submit', (e) => {
   gateway.redeemMagicCode(code);
 });
 
-menuLogoutBtn.addEventListener('click', async () => {
-  const confirmed = window.olinDesktop?.confirmLogout
-    ? await window.olinDesktop.confirmLogout()
-    : window.confirm(
-        'Anda yakin ingin Logout?\n\nSetelah Logout, sesi Anda akan dihapus dan Anda harus memasukkan Kode Magic lagi.',
-      );
-  if (!confirmed) return;
+btnBubbleLogout.addEventListener('click', () => {
+  logoutConfirmCard.classList.remove('hidden');
+  bubbleScroll.classList.add('hidden');
+  bubbleForm.classList.add('hidden');
+});
 
+btnLogoutCancel.addEventListener('click', () => {
+  logoutConfirmCard.classList.add('hidden');
+  bubbleScroll.classList.remove('hidden');
+  bubbleForm.classList.remove('hidden');
+});
+
+btnLogoutConfirm.addEventListener('click', async () => {
   const tokenToRevoke = sessionToken;
-  menuLogoutBtn.disabled = true;
+  btnLogoutConfirm.disabled = true;
+  btnLogoutConfirm.textContent = 'Keluar...';
   try {
     if (tokenToRevoke) {
       await fetch(`${BRIDGE_API_BASE}/api/auth/logout`, {
@@ -990,8 +1001,9 @@ menuLogoutBtn.addEventListener('click', async () => {
   } finally {
     persistSessionToken(undefined);
     gateway.setAuthToken(undefined);
-    menuLogoutBtn.disabled = false;
-    closeMenu();
+    btnLogoutConfirm.disabled = false;
+    btnLogoutConfirm.textContent = 'Ya, Logout';
+    logoutConfirmCard.classList.add('hidden');
     showAuthLockedUi();
     openBubble(true, 0);
   }

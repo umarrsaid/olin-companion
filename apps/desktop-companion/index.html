@@ -17,9 +17,21 @@
           <div class="bubble-actions">
             <button type="button" id="btn-stop-speaking" class="stop-speak-btn hidden" title="Stop Lipsync / Suara" aria-label="Stop Lipsync">⏹ Stop</button>
             <span id="auth-user-pill" class="user-pill hidden" title=""></span>
+            <button type="button" id="btn-bubble-logout" class="bubble-logout-btn hidden" title="Logout akun" aria-label="Logout">Logout</button>
             <button type="button" id="btn-close-bubble" class="icon-btn" title="Tutup" aria-label="Tutup panel">×</button>
           </div>
         </div>
+
+        <section id="logout-confirm-card" class="logout-confirm-card hidden" role="alertdialog" aria-labelledby="logout-confirm-title">
+          <h3 id="logout-confirm-title" class="logout-confirm-title">Konfirmasi Logout</h3>
+          <p class="logout-confirm-desc">
+            Sesi login akan dihapus. Anda akan diminta memasukkan <strong>Kode Magic</strong> lagi saat masuk kembali.
+          </p>
+          <div class="logout-confirm-actions">
+            <button type="button" id="btn-logout-cancel" class="logout-pill-btn">Batal</button>
+            <button type="button" id="btn-logout-confirm" class="logout-pill-btn danger">Ya, Logout</button>
+          </div>
+        </section>
 
         <section id="auth-login-card" class="auth-card hidden" aria-labelledby="auth-login-title">
           <div class="auth-card-head">
@@ -124,10 +136,6 @@
           <button type="button" id="btn-move-right" class="nav-btn right" title="Kanan">→</button>
           <button type="button" id="btn-move-down" class="nav-btn down" title="Bawah">↓</button>
         </div>
-        <button type="button" id="menu-logout" class="assistive-btn hidden">
-          <span class="assistive-icon">🚪</span>
-          <span>Logout</span>
-        </button>
         <button type="button" id="menu-quit" class="assistive-btn danger">
           <span class="assistive-icon">⏻</span>
           <span>Keluar</span>
