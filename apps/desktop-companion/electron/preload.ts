@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld('olinDesktop', {
   openExternal: (url: string) => {
     ipcRenderer.send('olin:open-external', url);
   },
+  openPermissionSettings: (kind: 'mic' | 'screen-audio' | 'sound-mixer'): Promise<boolean> =>
+    ipcRenderer.invoke('olin:open-permission-settings', kind),
   installUpdate: (url: string): Promise<{ ok: boolean; path?: string; autoRestart?: boolean; error?: string }> =>
     ipcRenderer.invoke('olin:install-update', url),
   onUpdateProgress: (cb: (pct: number) => void) => {

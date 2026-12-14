@@ -284,6 +284,32 @@ ipcMain.on('olin:open-external', (_ev, url: string) => {
   }
 });
 
+ipcMain.handle(
+  'olin:open-permission-settings',
+  async (_ev, kind: 'mic' | 'screen-audio' | 'sound-mixer'): Promise<boolean> => {
+    const targets: Partial<Record<NodeJS.Platform, Record<string, string>>> = {
+      darwin: {
+        mic: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+        'screen-audio': 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+        'sound-mixer': 'x-apple.systempreferences:com.apple.Sound-Settings.extension',
+      },
+      win32: {
+        mic: 'ms-settings:privacy-microphone',
+        'sound-mixer': 'ms-settings:apps-volume',
+        'screen-audio': 'ms-settings:sound',
+      },
+    };
+    const uri = targets[process.platform]?.[kind];
+    if (!uri) return false;
+    try {
+      await shell.openExternal(uri);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+);
+
 ipcMain.handle('olin:install-update', async (_ev, downloadUrl: string) => {
   if (typeof downloadUrl !== 'string' || !downloadUrl.startsWith('https://olin-ai.asisten.umang.my.id/')) {
     return { ok: false, error: 'URL update tidak valid.' };

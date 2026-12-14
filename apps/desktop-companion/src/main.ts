@@ -34,6 +34,7 @@ declare global {
         downloadUrl?: string;
       }>;
       openExternal?: (url: string) => void;
+      openPermissionSettings?: (kind: 'mic' | 'screen-audio' | 'sound-mixer') => Promise<boolean>;
       installUpdate?: (url: string) => Promise<{ ok: boolean; path?: string; autoRestart?: boolean; error?: string }>;
       onUpdateProgress?: (cb: (pct: number) => void) => void;
       getSessionTokenSync?: () => string | null;
@@ -77,6 +78,7 @@ const menuUpdateBtn = document.getElementById('menu-update') as HTMLButtonElemen
 const menuUpdateLabel = document.getElementById('menu-update-label')!;
 const notakerPanel = document.getElementById('notaker-panel')!;
 const notakerLyrics = document.getElementById('notaker-lyrics')!;
+const notakerPermNotice = document.getElementById('notaker-perm-notice')!;
 const notakerTimerEl = document.getElementById('notaker-timer')!;
 const btnNotakerMom = document.getElementById('btn-notaker-mom') as HTMLButtonElement;
 const btnNotakerCancel = document.getElementById('btn-notaker-cancel') as HTMLButtonElement;
@@ -194,6 +196,103 @@ function setProcessing(active: boolean): void {
   if (active) {
     bubbleScroll.scrollTop = bubbleScroll.scrollHeight;
   }
+}
+
+function appendPermissionNotice(kind: 'mic' | 'screen-audio' | 'stereo-mix'): void {
+  const isMac = window.olinDesktop?.getPlatform() === 'darwin';
+  const isWin = window.olinDesktop?.getPlatform() === 'win32';
+
+  let title = '';
+  let steps = '';
+  const buttons: Array<{ label: string; target: 'mic' | 'screen-audio' | 'sound-mixer'; accent?: boolean }> = [];
+
+  if (kind === 'stereo-mix') {
+    title = 'Input mic masih mengarah ke Stereo Mix';
+    steps = '1) Buka Volume Mixer Windows<br>2) Ubah <b>Input device</b> OLINe ke <b>Microphone</b> (bukan Stereo Mix).';
+    buttons.push({ label: 'Buka Volume Mixer', target: 'sound-mixer', accent: true });
+    buttons.push({ label: 'Cek Izin Mic', target: 'mic' });
+  } else if (kind === 'mic') {
+    title = 'Izin Mikrofon Belum Aktif';
+    if (isMac) {
+      steps = '1) Buka <b>Privacy &amp; Security → Microphone</b><br>2) Aktifkan <b>OLINe Floating Companion</b>, lalu restart app.';
+    } else if (isWin) {
+      steps = '1) Aktifkan <b>Let desktop apps access your microphone</b><br>2) Di <b>Volume Mixer</b>, pastikan Input device = <b>Microphone</b>.';
+      buttons.push({ label: 'Buka Volume Mixer', target: 'sound-mixer' });
+    } else {
+      steps = 'Pastikan izin mikrofon dan perangkat input audio di sistem Anda aktif.';
+    }
+    buttons.unshift({ label: 'Buka Pengaturan Mic', target: 'mic', accent: true });
+  } else {
+    title = 'Audio Rapat (GMeet/Zoom) Tidak Terdeteksi';
+    if (isMac) {
+      steps = '1) Buka <b>Screen &amp; System Audio Recording</b><br>2) Aktifkan <b>OLINe Floating Companion</b>, lalu restart app.';
+      buttons.push({ label: 'Buka Izin Screen & Audio', target: 'screen-audio', accent: true });
+    } else if (isWin) {
+      steps = '1) Pastikan speaker/output audio aktif<br>2) Cek pengaturan Sound Windows jika suara peserta tidak masuk.';
+      buttons.push({ label: 'Buka Pengaturan Sound', target: 'screen-audio', accent: true });
+    } else {
+      steps = 'Pastikan sistem mendukung audio loopback untuk menangkap suara peserta rapat.';
+    }
+  }
+
+  const row = document.createElement('div');
+  row.className = 'msg-row olin';
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  bubble.innerHTML = `<strong>${title}</strong><br>${steps}`;
+
+  if (window.olinDesktop?.openPermissionSettings && buttons.length > 0) {
+    const actions = document.createElement('div');
+    actions.className = 'perm-notice-actions';
+    for (const b of buttons) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `perm-action-btn ${b.accent ? 'accent' : ''}`;
+      btn.textContent = b.label;
+      btn.addEventListener('click', () => {
+        void window.olinDesktop?.openPermissionSettings?.(b.target);
+      });
+      actions.appendChild(btn);
+    }
+    bubble.appendChild(actions);
+  }
+
+  row.appendChild(bubble);
+  bubbleScroll.appendChild(row);
+  bubbleScroll.scrollTop = bubbleScroll.scrollHeight;
+}
+
+function showNotakerPermissionNotice(kind: 'mic' | 'screen-audio'): void {
+  const isMac = window.olinDesktop?.getPlatform() === 'darwin';
+  const isWin = window.olinDesktop?.getPlatform() === 'win32';
+  notakerPermNotice.innerHTML = '';
+
+  const text = document.createElement('div');
+  if (kind === 'mic') {
+    text.innerHTML = isMac
+      ? '<b>Mic tidak aktif.</b> Aktifkan OLINe di <i>Privacy → Microphone</i> lalu restart.'
+      : '<b>Mic tidak aktif.</b> Cek izin Microphone &amp; Volume Mixer (hindari Stereo Mix).';
+  } else {
+    text.innerHTML = isMac
+      ? '<b>Audio rapat tidak terdeteksi.</b> Aktifkan OLINe di <i>Screen &amp; System Audio Recording</i> lalu restart.'
+      : '<b>Audio rapat tidak terdeteksi.</b> Pastikan audio output aktif di Sound Windows.';
+  }
+  notakerPermNotice.appendChild(text);
+
+  if (window.olinDesktop?.openPermissionSettings && (isMac || isWin)) {
+    const actions = document.createElement('div');
+    actions.className = 'perm-notice-actions';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'perm-action-btn accent';
+    btn.textContent = kind === 'mic' ? 'Buka Pengaturan Mic' : isMac ? 'Buka Izin Screen & Audio' : 'Buka Pengaturan Sound';
+    btn.addEventListener('click', () => {
+      void window.olinDesktop?.openPermissionSettings?.(kind);
+    });
+    actions.appendChild(btn);
+    notakerPermNotice.appendChild(actions);
+  }
+  notakerPermNotice.classList.remove('hidden');
 }
 
 function appendMessage(role: 'user' | 'olin', text: string): void {
@@ -749,13 +848,19 @@ async function toggleLiveMic(): Promise<void> {
           channelCount: 1,
         },
       });
+      const trackLabel = micStream.getAudioTracks()[0]?.label?.toLowerCase() || '';
+      if (window.olinDesktop?.getPlatform() === 'win32' && trackLabel.includes('stereo mix')) {
+        openBubble(true, 0);
+        appendPermissionNotice('stereo-mix');
+      } else {
+        closeBubble();
+      }
       setLiveMicUi(true);
       startElectronVadLoop(micStream);
-      closeBubble();
     } catch {
       stopLiveMic();
       openBubble(true, 0);
-      appendMessage('olin', 'Izin mikrofon belum tersedia. Silakan cek izin mic atau ketik pesan di sini.');
+      appendPermissionNotice('mic');
     }
     return;
   }
@@ -1096,6 +1201,8 @@ function stopNotaker(generateMom: boolean): void {
   notakerOpen = false;
   clearInterval(notakerTimerId);
   notakerPanel.classList.add('hidden');
+  notakerPermNotice.classList.add('hidden');
+  notakerPermNotice.innerHTML = '';
   menuNotakerBtn.classList.remove('active');
   menuNotakerLabel.textContent = 'Notaker';
   syncUiState();
@@ -1138,6 +1245,8 @@ async function startNotaker(): Promise<void> {
   }
   notakerEntries = [];
   notakerLyrics.innerHTML = '';
+  notakerPermNotice.classList.add('hidden');
+  notakerPermNotice.innerHTML = '';
   notakerActive = true;
   notakerOpen = true;
   notakerStartMs = Date.now();
@@ -1189,6 +1298,7 @@ async function startNotaker(): Promise<void> {
       'Peserta',
       `Sumber audio: Mic (${micOk ? 'Aktif' : 'Mati'}) • Audio Rapat tidak terdeteksi${window.olinDesktop?.getPlatform() === 'darwin' ? ' (cek izin Screen & System Audio Recording di macOS)' : ''}.`,
     );
+    showNotakerPermissionNotice(!micOk ? 'mic' : 'screen-audio');
   }
 
   notakerCleanup = () => {
