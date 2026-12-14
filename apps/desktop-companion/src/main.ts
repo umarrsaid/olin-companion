@@ -21,6 +21,7 @@ declare global {
       openContextMenu: () => void;
       hideWindow: () => void;
       onToggleLiveMic: (cb: () => void) => void;
+      onStopSpeaking?: (cb: () => void) => void;
       onDockSide: (cb: (side: 'left' | 'right') => void) => void;
       log: (tag: string, detail: string) => void;
       getPlatform: () => string;
@@ -55,6 +56,7 @@ const btnSend = document.getElementById('btn-send') as HTMLButtonElement;
 const connDot = document.getElementById('conn-dot')!;
 const authUserPill = document.getElementById('auth-user-pill')!;
 const btnCloseBubble = document.getElementById('btn-close-bubble') as HTMLButtonElement;
+const btnStopSpeaking = document.getElementById('btn-stop-speaking') as HTMLButtonElement;
 const standbyPill = document.getElementById('standby-pill') as HTMLButtonElement;
 const thinkingPill = document.getElementById('thinking-pill')!;
 
@@ -484,6 +486,7 @@ const gateway = new OlinGatewayClient({
     } else if (msg.type === 'state') {
       companionState = msg.payload.state;
       stage.setState(msg.payload.state);
+      btnStopSpeaking.classList.toggle('hidden', msg.payload.state !== 'speaking');
       if (msg.payload.state === 'thinking') {
         setProcessing(true);
       } else if ((msg.payload.state === 'idle' || msg.payload.state === 'speaking') && isProcessing) {
@@ -506,6 +509,7 @@ const gateway = new OlinGatewayClient({
         'TTS_CHUNK',
         `bytes=${msg.payload.audioBase64?.length ?? 0} isFinal=${String(msg.payload.isFinal)}`,
       );
+      btnStopSpeaking.classList.remove('hidden');
       void stage.speak({
         text: msg.payload.text,
         audioBase64: msg.payload.audioBase64,
@@ -902,6 +906,18 @@ async function toggleLiveMic(): Promise<void> {
   recognition.start();
   closeBubble();
 }
+
+function stopOlinSpeaking(): void {
+  stage.stopSpeaking(false);
+  stage.setState('idle');
+  companionState = 'idle';
+  lastSpeechEndAt = Date.now();
+  btnStopSpeaking.classList.add('hidden');
+  gateway.interrupt();
+}
+
+btnStopSpeaking.addEventListener('click', () => stopOlinSpeaking());
+window.olinDesktop?.onStopSpeaking?.(() => stopOlinSpeaking());
 
 window.olinDesktop?.onToggleLiveMic(() => void toggleLiveMic());
 window.olinDesktop?.onDockSide((side) => {

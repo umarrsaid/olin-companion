@@ -58,6 +58,10 @@ function updateDockSide(): void {
 function buildContextMenu(): Menu {
   return Menu.buildFromTemplate([
     {
+      label: 'Stop Lipsync / Suara',
+      click: () => mainWindow?.webContents.send('olin:stop-speaking'),
+    },
+    {
       label: 'Live Mic Standby (Cmd/Ctrl+Shift+M)',
       click: () => mainWindow?.webContents.send('olin:toggle-live-mic'),
     },

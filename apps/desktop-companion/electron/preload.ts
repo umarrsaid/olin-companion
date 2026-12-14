@@ -28,6 +28,9 @@ contextBridge.exposeInMainWorld('olinDesktop', {
   onToggleLiveMic: (cb: () => void) => {
     ipcRenderer.on('olin:toggle-live-mic', () => cb());
   },
+  onStopSpeaking: (cb: () => void) => {
+    ipcRenderer.on('olin:stop-speaking', () => cb());
+  },
   onDockSide: (cb: (side: 'left' | 'right') => void) => {
     ipcRenderer.on('olin:dock-side', (_ev, side) => cb(side));
   },
