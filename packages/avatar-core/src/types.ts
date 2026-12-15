@@ -94,5 +94,20 @@ export type OutboundMessage =
     >
   | WsEnvelope<'wake_window', { active: boolean; expiresInMs: number }>
   | WsEnvelope<'tv_widget', { title: string; body: string }>
+  | WsEnvelope<
+      'tv_action',
+      {
+        action:
+          | 'open_app'
+          | 'youtube_search'
+          | 'volume_up'
+          | 'volume_down'
+          | 'mute'
+          | 'media_play_pause'
+          | 'media_next'
+          | 'media_prev';
+        query?: string;
+      }
+    >
   | WsEnvelope<'error', { code: string; message: string }>
   | WsEnvelope<'pong', Record<string, never>>;

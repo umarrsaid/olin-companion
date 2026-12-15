@@ -73,6 +73,15 @@ object WebViewFactory {
                         context.stopService(Intent(context, OlinOverlayService::class.java))
                     }
                 }
+
+                @JavascriptInterface
+                fun executeTvAction(action: String, query: String?): Boolean =
+                    TvActionExecutor.execute(context, action, query)
+
+                @JavascriptInterface
+                fun checkAppUpdate() {
+                    AppUpdater.checkAndInstall(context)
+                }
             },
             "OlinTvBridge"
         )

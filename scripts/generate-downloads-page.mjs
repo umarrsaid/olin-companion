@@ -20,8 +20,22 @@ const linuxAppImage = pick(/\.AppImage$/i);
 const apk = pick(/\.apk$/i);
 
 const macZipUrl = macZip ? `${base}/${encodeURIComponent(macZip)}` : `${base}/`;
-const macVerMatch = (macDmg || macZip || '').match(/(\d+\.\d+\.\d+)/);
-const macVersion = macVerMatch ? macVerMatch[1] : version;
+const extractVer = (name) => (name || '').match(/(\d+\.\d+\.\d+)/)?.[1] || '';
+const cmpSemver = (a, b) => {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+};
+const macVersion = extractVer(macDmg || macZip) || version;
+const winVersion = extractVer(winSetup || winPortable) || version;
+const tvVersion = extractVer(apk) || version;
+const effectiveVersion = [version, macVersion, winVersion, tvVersion]
+  .filter(Boolean)
+  .sort(cmpSemver)
+  .pop() || version;
 
 const installMacSh = `#!/usr/bin/env bash
 set -euo pipefail
@@ -75,7 +89,7 @@ const html = `<!doctype html>
 <body>
   <header>
     <div class="wrap">
-      <h1>OLINe Assistant — Download Center (v${version})</h1>
+      <h1>OLINe Assistant — Download Center (v${effectiveVersion})</h1>
       <p>PT Pos Finansial Indonesia (POSDIGI) · <a href="/version.json" style="color:#ffd4b8">version.json</a></p>
     </div>
   </header>
@@ -127,7 +141,7 @@ if (manifestPath) {
   const tvVerMatch = (apk || '').match(/(\d+\.\d+\.\d+)/);
   const runCode = Number(process.env.VERSION_CODE || prev?.androidTv?.versionCode || 1);
   const manifest = {
-    version,
+    version: effectiveVersion,
     releaseDate: new Date().toISOString(),
     notes: process.env.NOTES || prev.notes || `Release v${version}`,
     desktop: {

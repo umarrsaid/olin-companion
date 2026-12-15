@@ -18,7 +18,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Pengaturan OLINe Companion TV"
+            val (_, vName) = AppUpdater.getCurrentVersion(this@SettingsActivity)
+            text = "Pengaturan OLINe Assistant TV (v$vName)"
             textSize = 24f
         }
 
@@ -53,11 +54,27 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        val updateStatus = TextView(this).apply {
+            text = ""
+            textSize = 14f
+        }
+
+        val checkUpdateBtn = Button(this).apply {
+            text = "Cek Update Aplikasi"
+            setOnClickListener {
+                AppUpdater.checkAndInstall(this@SettingsActivity) { msg ->
+                    updateStatus.text = msg
+                }
+            }
+        }
+
         root.addView(title)
         root.addView(urlInput)
         root.addView(autoStartCheck)
         root.addView(floatingCheck)
         root.addView(saveBtn)
+        root.addView(checkUpdateBtn)
+        root.addView(updateStatus)
         setContentView(root)
     }
 }

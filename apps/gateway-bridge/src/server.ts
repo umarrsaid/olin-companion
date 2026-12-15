@@ -630,6 +630,15 @@ export function startBridgeServer(
     const myGen = bumpTurnGen(ws);
     sendJson(ws, 'stt_final', sessionId, { text: userText });
 
+    const tvCmd = detectTvAction(userText);
+    if (tvCmd) {
+      sendJson(ws, 'tv_action', sessionId, tvCmd.payload);
+      await emitAssistantReply(ws, sessionId, tvCmd.reply, 'helpful', myGen);
+      sendJson(ws, 'state', sessionId, { state: 'idle' });
+      sendJson(ws, 'wake_window', sessionId, { active: true, expiresInMs: 20000 });
+      return;
+    }
+
     sendJson(ws, 'state', sessionId, { state: 'thinking' });
     sendJson(ws, 'expression', sessionId, { emotion: 'thinking' });
 
@@ -692,6 +701,67 @@ export function startBridgeServer(
     }
 
     await emitAssistantReply(ws, sessionId, finalReply, emotion, myGen);
+  }
+
+  function detectTvAction(text: string): {
+    payload: {
+      action:
+        | 'open_app'
+        | 'youtube_search'
+        | 'volume_up'
+        | 'volume_down'
+        | 'mute'
+        | 'media_play_pause'
+        | 'media_next'
+        | 'media_prev';
+      query?: string;
+    };
+    reply: string;
+  } | null {
+    const clean = text.trim();
+    const low = clean.toLowerCase();
+
+    const ytSearch =
+      /^(?:tolong\s+)?(?:cari(?:kan)?|putar(?:kan)?|play|nonton)\s+(.+?)\s+di\s+youtube\b/i.exec(clean) ||
+      /^(?:youtube)\s+(.+)$/i.exec(clean);
+    if (ytSearch?.[1]) {
+      const q = ytSearch[1].trim();
+      return {
+        payload: { action: 'youtube_search', query: q },
+        reply: `Siap, OLINe carikan ${q} di YouTube ya.`,
+      };
+    }
+
+    const openMatch = /^(?:tolong\s+)?(?:buka|open|jalankan)\s+(?:aplikasi\s+)?([a-z0-9 .+-]{2,30})$/i.exec(clean);
+    if (openMatch?.[1]) {
+      const appName = openMatch[1].trim();
+      if (/youtube|netflix|spotify|disney|prime|vidio|vision|browser|chrome|pengaturan|settings/i.test(appName)) {
+        return {
+          payload: { action: 'open_app', query: appName },
+          reply: `Siap, membuka ${appName} di TV ya.`,
+        };
+      }
+    }
+
+    if (/\b(besarkan|naikkan|kencangkan|tambah)\s+(suara|volume)\b|\bvolume up\b/i.test(low)) {
+      return { payload: { action: 'volume_up' }, reply: 'Siap, volume dinaikkan.' };
+    }
+    if (/\b(kecilkan|turunkan|pelankan|kurangi)\s+(suara|volume)\b|\bvolume down\b/i.test(low)) {
+      return { payload: { action: 'volume_down' }, reply: 'Siap, volume diturunkan.' };
+    }
+    if (/\b(mute|bisukan|senyap(?:kan)?|matikan suara)\b/i.test(low)) {
+      return { payload: { action: 'mute' }, reply: 'Siap, mode senyap diaktifkan.' };
+    }
+    if (/^(?:pause|jeda|berhenti|lanjut(?:kan)?|play|putar)$/i.test(low)) {
+      return { payload: { action: 'media_play_pause' }, reply: 'Siap.' };
+    }
+    if (/^(?:next|berikutnya|lewati|skip)$/i.test(low)) {
+      return { payload: { action: 'media_next' }, reply: 'Siap, lanjut ke berikutnya.' };
+    }
+    if (/^(?:previous|sebelumnya|kembali)$/i.test(low)) {
+      return { payload: { action: 'media_prev' }, reply: 'Siap, kembali ke sebelumnya.' };
+    }
+    return null;
   }
 
   return new Promise((resolve) => {

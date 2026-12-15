@@ -17,6 +17,8 @@ declare global {
       resetOverlay: () => void;
       isFloatingEnabled?: () => boolean;
       setFloatingEnabled?: (enabled: boolean) => void;
+      executeTvAction?: (action: string, query?: string) => boolean;
+      checkAppUpdate?: () => void;
     };
   }
 }
@@ -401,6 +403,8 @@ const gateway = new OlinGatewayClient({
       setTvFollowUpWindow(msg.payload.active, msg.payload.expiresInMs);
     } else if (msg.type === 'tv_widget') {
       applyTvWidget(msg.payload.title, msg.payload.body);
+    } else if (msg.type === 'tv_action') {
+      window.OlinTvBridge?.executeTvAction?.(msg.payload.action, msg.payload.query);
     } else if (msg.type === 'expression') {
       stage.setEmotion(msg.payload.emotion);
     } else if (msg.type === 'stt_final') {
@@ -714,6 +718,14 @@ tvWakeCalBtn?.addEventListener('click', async () => {
     tvCalibrating = false;
     refreshTvWakeCalUi();
     appendLyricLine('assistant', 'Mikrofon tidak tersedia di perangkat TV.');
+  }
+});
+
+document.getElementById('tv-check-update')?.addEventListener('click', () => {
+  if (window.OlinTvBridge?.checkAppUpdate) {
+    window.OlinTvBridge.checkAppUpdate();
+  } else {
+    subtitleBox.textContent = 'Buka https://olin-ai.asisten.umang.my.id/downloads/ untuk cek update.';
   }
 });
 
