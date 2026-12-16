@@ -663,10 +663,16 @@ export function startBridgeServer(
       }, 1200);
     }
 
+    const effectivePrompt =
+      userText.startsWith('Berikut transkrip mentah rapat POSDIGI') &&
+      !userText.includes('google-docs-api')
+        ? `${userText}\n\n[INSTRUKSI SISTEM]: Setelah menyusun MOM di atas, WAJIB otomatis buatkan dokumen Google Docs menggunakan skill google-docs-api / google-workspace (judul "MOM Rapat POSDIGI - ${new Date().toISOString().slice(0, 16).replace('T', ' ')}" atau sesuai topik rapat), atur akses link agar bisa dibuka, lalu sertakan link Google Docs (https://docs.google.com/...) di dalam jawaban Anda.`
+        : userText;
+
     let reply = '';
     try {
       const res = await queryHermesGateway(
-        userText,
+        effectivePrompt,
         history,
         hermesCfg,
         activeUser?.hermesSessionKey,
