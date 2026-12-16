@@ -1445,10 +1445,13 @@ async function stopNotaker(generateMom: boolean): Promise<void> {
 
   if (generateMom && notakerEntries.length > 0) {
     const transcript = notakerEntries.map((e) => `[${e.speaker}] ${e.text}`).join('\n');
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
     openBubble(true, 0);
-    appendMessage('user', 'Buatkan notulen (MOM) dari rekaman rapat barusan.');
+    appendMessage('user', 'Buatkan notulen (MOM) + Google Docs dari rekaman rapat barusan.');
     gateway.sendText(
-      `Berikut transkrip mentah rapat POSDIGI (bahasa Indonesia dengan kemungkinan selingan Sunda/Jawa). Perbaiki typo/istilah daerahnya, lalu susun MOM rapi berisi: 1) Ringkasan, 2) Poin Diskusi, 3) Keputusan, 4) Action Items & PIC:\n\n${transcript}`,
+      `Berikut transkrip mentah rapat POSDIGI (bahasa Indonesia dengan kemungkinan selingan Sunda/Jawa). ` +
+        `Perbaiki typo/istilah daerahnya, susun MOM rapi berisi: 1) Ringkasan, 2) Poin Diskusi, 3) Keputusan, 4) Action Items & PIC. ` +
+        `WAJIB otomatis buatkan dokumen Google Docs menggunakan skill google-docs-api / google-workspace dengan judul "MOM Rapat POSDIGI - ${stamp}" (atau sesuai topik rapat), atur akses link agar bisa dibuka, lalu sertakan link Google Docs (https://docs.google.com/...) di dalam jawaban Anda:\n\n${transcript}`,
     );
   }
 }
