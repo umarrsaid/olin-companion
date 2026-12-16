@@ -23,6 +23,8 @@ export interface HermesConfig {
   whisperFallbackUrl?: string;
   whisperFallbackApiKey?: string;
   whisperFallbackModel?: string;
+  deepgramApiKey?: string;
+  deepgramUrl?: string;
   remoteSshHost?: string;
   localDockerTts?: boolean;
 }
@@ -53,6 +55,10 @@ export function loadHermesConfig(env: NodeJS.ProcessEnv = process.env): HermesCo
           : '',
     whisperFallbackApiKey: env.WHISPER_FALLBACK_API_KEY || '',
     whisperFallbackModel: env.WHISPER_FALLBACK_MODEL || 'Systran/faster-whisper-base',
+    deepgramApiKey: env.DEEPGRAM_API_KEY || '',
+    deepgramUrl:
+      env.DEEPGRAM_STT_URL ||
+      'https://api.deepgram.com/v1/listen?model=nova-3&language=id&smart_format=true&punctuate=true',
     remoteSshHost: env.MAGIC_STORE_SSH || undefined,
     localDockerTts: env.LOCAL_DOCKER_TTS === 'true',
   };
@@ -212,10 +218,43 @@ export async function transcribeAudioBase64(
   cfg: HermesConfig,
   promptOverride?: string,
 ): Promise<string> {
-  if (!cfg.whisperSttUrl || !base64) return '';
+  if ((!cfg.whisperSttUrl && !cfg.deepgramApiKey) || !base64) return '';
   const cleanBase64 = base64.replace(/^data:[^;]+;base64,/, '');
   const buf = Buffer.from(cleanBase64, 'base64');
   if (buf.length < 400) return '';
+
+  // 1. Primary: Deepgram Nova-3 (Indonesian) when DEEPGRAM_API_KEY is configured
+  if (cfg.deepgramApiKey && cfg.deepgramUrl) {
+    const dgController = new AbortController();
+    const dgTimer = setTimeout(() => dgController.abort(), 15000);
+    try {
+      const dgRes = await fetch(cfg.deepgramUrl, {
+        method: 'POST',
+        signal: dgController.signal,
+        headers: {
+          Authorization: `Token ${cfg.deepgramApiKey}`,
+          'Content-Type': mimeType || 'audio/wav',
+        },
+        body: buf,
+      });
+      if (dgRes.ok) {
+        const dgData = (await dgRes.json()) as {
+          results?: { channels?: Array<{ alternatives?: Array<{ transcript?: string }> }> };
+        };
+        const dgText = (dgData.results?.channels?.[0]?.alternatives?.[0]?.transcript || '').trim();
+        return dgText;
+      }
+      console.warn(`[stt] deepgram HTTP ${dgRes.status}, falling back to Whisper`);
+    } catch (err) {
+      console.warn(
+        `[stt] deepgram error (${err instanceof Error ? err.message : 'unknown'}), falling back to Whisper`,
+      );
+    } finally {
+      clearTimeout(dgTimer);
+    }
+  }
+
+  if (!cfg.whisperSttUrl) return '';
 
   const ext = mimeType.includes('wav')
     ? 'wav'

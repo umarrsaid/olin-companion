@@ -1466,3 +1466,55 @@ test('transcribeAudioBase64 falls back to server Whisper when primary Groq STT r
     fallbackServer.close();
   }
 });
+
+test('transcribeAudioBase64 uses Deepgram nova-3 primary and falls back to Whisper on Deepgram error', async () => {
+  const { transcribeAudioBase64, loadHermesConfig } = await import('./hermes.js');
+  let dgMode: 'ok' | 'err' = 'ok';
+  let dgAuth = '';
+
+  const dgServer = http.createServer((req, res) => {
+    dgAuth = String(req.headers.authorization || '');
+    if (dgMode === 'ok') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          results: { channels: [{ alternatives: [{ transcript: 'Halo Olin buka YouTube.' }] }] },
+        }),
+      );
+    } else {
+      res.writeHead(402, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ err_code: 'INSUFFICIENT_FUNDS' }));
+    }
+  });
+  const whisperServer = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ text: 'Fallback whisper ok' }));
+  });
+
+  await Promise.all([
+    new Promise<void>((resolve) => dgServer.listen(0, '127.0.0.1', () => resolve())),
+    new Promise<void>((resolve) => whisperServer.listen(0, '127.0.0.1', () => resolve())),
+  ]);
+
+  try {
+    const dgPort = (dgServer.address() as any).port;
+    const wPort = (whisperServer.address() as any).port;
+    const cfg = loadHermesConfig({
+      DEEPGRAM_API_KEY: 'dg-test-key',
+      DEEPGRAM_STT_URL: `http://127.0.0.1:${dgPort}/v1/listen?model=nova-3&language=id`,
+      WHISPER_STT_URL: `http://127.0.0.1:${wPort}/v1/audio/transcriptions`,
+    });
+
+    const audioBase64 = Buffer.alloc(600, 1).toString('base64');
+    const okText = await transcribeAudioBase64(audioBase64, 'audio/wav', cfg);
+    assert.equal(dgAuth, 'Token dg-test-key');
+    assert.equal(okText, 'Halo Olin buka YouTube.');
+
+    dgMode = 'err';
+    const fbText = await transcribeAudioBase64(audioBase64, 'audio/wav', cfg);
+    assert.equal(fbText, 'Fallback whisper ok');
+  } finally {
+    dgServer.close();
+    whisperServer.close();
+  }
+});
